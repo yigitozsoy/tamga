@@ -1,6 +1,6 @@
 # tamga — Claude için proje notları
 
-**tamga**: Yiğit Özsoy'un Windows uygulama ailesinin (erk, bediz, kamug, yazıt) başlatıcısı. PyQt6, yalnızca Windows 10/11 64-bit.
+**tamga**: Yiğit Özsoy'un Windows uygulama ailesinin (erk, bediz, kamug, yazıt, mergen, temir kapıg) başlatıcısı. PyQt6, yalnızca Windows 10/11 64-bit.
 Kullanıcıyla çalışma tarzı (Türkçe, sade varsayılanlar, gri vurgu, mor yok, eski adlar gamma/alpha/beta/delta hiçbir yerde
 görünmesin, derleme/commit/push yalnızca istenince) kamug'un CLAUDE.md'siyle aynı: `..\kamug\CLAUDE.md` bölüm 2.
 
@@ -19,7 +19,7 @@ tamga/winupdate.py   Windows Update COM'u (Microsoft.Update.Session) PowerShell 
 tamga/wu_tab.py       "Windows" sekmesi (WuPage): seç / kur / gizle, ilerleme kartı, yeniden başlatma
 tamga/shared.py       ortak anahtarları uygulamaların tercih dosyasına yazar
 tamga/palette.py      yazıt/erk/kamug ile birebir aynı tema çeşitleri ve vurgular (yazıt theme.py'den kopya)
-sync/tamga_sync.py    kamug/erk/yazıt içindeki tamga_sync.py'nin ana kopyası (smoke test eşliği denetler)
+sync/tamga_sync.py    kamug/erk/yazıt/mergen/temirkapig içindeki tamga_sync.py'nin ana kopyası (smoke test eşliği denetler)
 packaging/            build.ps1, tamga.spec, installer.iss (AppId {FB53E9DE-E7AE-4660-8910-541D2D3F23BF}), make_meta.py, make_logo.py
 ```
 

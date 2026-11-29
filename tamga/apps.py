@@ -52,6 +52,9 @@ APPS = [
     App("mergen", "mergen", ("Sistem bilgisi ve görev yöneticisi", "System info and task manager"),
         "yigitozsoy/mergen_sistem", "{98384CE8-F966-4B98-BEB8-3AFB0064834E}", "mergen", "mergen.exe",
         [os.path.join(LOCAL, "mergen", "preferences.json")]),
+    App("temirkapig", "temir kapıg", ("Makine mühendisliği hesapları", "Mechanical engineering calculations"),
+        "yigitozsoy/temirkapig", "{EA819D24-4297-4D6D-989A-E1E762DD083A}", "temirkapig", "temirkapig.exe",
+        [os.path.join(LOCAL, "temirkapig", "preferences.json")]),
 ]
 BY_ID = {a.id: a for a in APPS}
 

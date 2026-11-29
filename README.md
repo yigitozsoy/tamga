@@ -24,12 +24,14 @@ $ProgressPreference = 'SilentlyContinue'; $a = (irm https://api.github.com/repos
 | **erk** | Kişisel planlayıcı |
 | [**yazıt**](https://github.com/yigitozsoy/yazit_tahta) | Not, çizim tahtası ve ekran kaydı |
 | [**bediz**](https://github.com/yigitozsoy/bediz_takip) | Bambu Lab 3D yazıcı takibi |
+| [**mergen**](https://github.com/yigitozsoy/mergen_sistem) | Sistem bilgisi ve görev yöneticisi |
+| [**temir kapıg**](https://github.com/yigitozsoy/temirkapig) | Makine mühendisliği ders hesapları, 3B ve 2B çizimle |
 
 ## Özellikler
 
 - **Tek tıkla kur ve güncelle.** Her uygulamanın kurulu sürümü ve GitHub'daki son sürümü yan yana; yeni sürüm varsa
   indirir ve kurar, açık uygulamayı kapatıp yeniden açar.
-- **Ortak görünüm.** 10 tema, vurgu rengi ve dil bir kez seçilir, dört uygulamaya birden uygulanır; açık olanlar hemen değişir.
+- **Ortak görünüm.** 10 tema, vurgu rengi ve dil bir kez seçilir, tüm uygulamalara birden uygulanır; açık olanlar hemen değişir.
 - **Hızlı açılış.** Kurulu uygulamaları buradan aç; hangilerinin açık olduğunu gösterir.
 - **Hafif ve gizli.** Yönetici izni istemez; GitHub'dan yalnızca herkese açık sürüm bilgisini okur.
 

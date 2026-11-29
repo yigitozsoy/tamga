@@ -1,6 +1,6 @@
 """Ortak ayarlar (tema, vurgu rengi, dil): her uygulamanın kendi tercih dosyasına yazılır.
 
-kamug, erk, yazıt ve mergen aynı anahtarları kullanır:
+kamug, erk, yazıt, mergen ve temir kapıg aynı anahtarları kullanır:
   theme          tema çeşidi (amoled, dark_gray, graphite, midnight, mocha, white, light_gray, cream, ice, mint)
   dark_variant / light_variant   ailenin son seçilen çeşidi (tema düğmesi bununla geçiş yapar)
   accent         hazır ad (gray, red, blue …) ya da #rrggbb
