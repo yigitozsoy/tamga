@@ -1,4 +1,5 @@
 """tamga'nın kendi görünümü: ailenin paletleri, stil sayfası, logo boyama."""
+import os
 import re
 
 from PyQt6.QtCore import Qt
@@ -72,9 +73,26 @@ def _light(hexcol):
     return 0.299 * q.red() + 0.587 * q.green() + 0.114 * q.blue() > 150
 
 
+def _check_svg(col):
+    """İşaret kutusundaki tik: Qt stil sayfası resmi yalnızca dosyadan okur, renge göre bir kez yazılır."""
+    from .config import DATA_DIR
+    path = os.path.join(DATA_DIR, "check_" + col.lstrip("#").lower() + ".svg")
+    if not os.path.exists(path):
+        try:
+            os.makedirs(DATA_DIR, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" '
+                        f'fill="none" stroke="{col}" stroke-width="2" stroke-linecap="round" '
+                        'stroke-linejoin="round"/></svg>')
+        except OSError:
+            return ""
+    return path.replace("\\", "/")
+
+
 def stylesheet():
     c = pal()
     acc = accent()
+    tick = _check_svg("#111111" if _light(acc) else "#ffffff")
     return f"""
 * {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt; color: {c['text']}; }}
 QMainWindow, #Root {{ background: {c['bg']}; }}
@@ -105,7 +123,7 @@ QPushButton#Chip {{ border-radius: 8px; min-height: 32px; padding: 0 14px; font-
 QPushButton#Chip:checked {{ background: {c['chip_active_bg']}; color: {c['chip_active_fg']}; }}
 QCheckBox {{ spacing: 8px; }}
 QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 4px; border: 2px solid {c['text3']}; }}
-QCheckBox::indicator:checked {{ background: {acc}; border-color: {acc}; }}
+QCheckBox::indicator:checked {{ background: {acc}; border-color: {acc}; image: url("{tick}"); }}
 #Badge {{ background: {acc}; color: {'#000000' if _light(acc) else '#ffffff'}; border-radius: 8px;
           padding: 1px 8px; font-size: 8.5pt; font-weight: 600; }}
 #Notes {{ color: {c['text2']}; padding-top: 6px; }}

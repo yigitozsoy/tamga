@@ -30,7 +30,10 @@ def main():
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setApplicationName("tamga")
-    app.setQuitOnLastWindowClosed(True)
+    # pencere kapanınca tamga simgede çalışmaya devam edebilir: çıkışı pencere kendisi yapar (closeEvent / quit_app)
+    app.setQuitOnLastWindowClosed(False)
+    from . import background as BG
+    tray_start = BG.started_in_tray()
     if _already_running():
         return 0
 
@@ -40,7 +43,9 @@ def main():
 
     from .window import MainWindow
     win = MainWindow()
-    win.show()
+    # Windows açılışında (--tray) pencere açılmaz; simge yoksa (ör. gezgin hazır değil) yine de göster
+    if not (tray_start and BG.keep_running()):
+        win.show()
 
     def on_conn():
         s = server.nextPendingConnection()
@@ -49,11 +54,7 @@ def main():
 
         def read():
             if b"show" in bytes(s.readAll()):
-                if win.isMinimized():
-                    win.showNormal()
-                win.show()
-                win.raise_()
-                win.activateWindow()
+                win.show_tab()
         s.readyRead.connect(read)
     server.newConnection.connect(on_conn)
     return app.exec()

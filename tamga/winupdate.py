@@ -60,12 +60,22 @@ $found = @(); foreach ($u in $s.CreateUpdateSearcher().Search($crit).Updates) {{
 
 _INSTALL = r"""
 $ErrorActionPreference = 'Stop'
-$st = {status}; $res = @{{}}; $reboot = $false
+$st = {status}; $res = @{{}}; $reboot = $false; $restore = ''
 function Put($o) {{
-  $o.results = $res; $o.reboot = $reboot
+  $o.results = $res; $o.reboot = $reboot; $o.restore = $restore
   [IO.File]::WriteAllText($st, ($o | ConvertTo-Json -Compress -Depth 4))   # tamga'nın açtığı dosyanın içine
 }}
 try {{
+  if ({restore_on}) {{
+    # geri yükleme noktası: Windows 24 saatte birden fazlasına izin vermez (uyarı verir, almaz) -> 'recent'
+    Put @{{ phase = 'restore' }}
+    try {{
+      $warn = $null
+      Checkpoint-Computer -Description 'tamga: Windows güncellemelerinden önce' -RestorePointType MODIFY_SETTINGS `
+        -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable warn
+      $restore = $(if ($warn) {{ 'recent' }} else {{ 'ok' }})
+    }} catch {{ $restore = 'fail' }}
+  }}
   Put @{{ phase = 'search' }}
 {find}
   $n = $found.Count; $i = 0
@@ -156,11 +166,13 @@ class Installer:
         self.h = None
         self.status = ""
 
-    def start(self, ids):
+    def start(self, ids, restore=True):
+        """restore: önce geri yükleme noktası (Sistem Geri Yükleme kapalıysa alınamaz, kurulum yine sürer)."""
         self.status = os.path.join(tempfile.gettempdir(), f"tamga-wu-{os.getpid()}.json")
         # yönetici sürecin oluşturduğu dosyayı normal kullanıcı okuyamaz: dosyayı biz açarız, o içine yazar
         open(self.status, "w").close()
-        script = _INSTALL.format(status=ps_quote(self.status), find=_find(ids))
+        script = _INSTALL.format(status=ps_quote(self.status), find=_find(ids),
+                                 restore_on="$true" if restore else "$false")
         self.h, err = run_elevated_ps(script)
         return err
 

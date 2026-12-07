@@ -10,6 +10,8 @@ TMP = tempfile.mkdtemp(prefix="tamga_test_")
 os.environ["LOCALAPPDATA"] = TMP
 os.environ["APPDATA"] = os.path.join(TMP, "roaming")
 os.environ["TAMGA_DATA_DIR"] = os.path.join(TMP, "tamga")
+os.environ["QT_QPA_PLATFORM"] = "offscreen"          # ekranda pencere, simge, bildirim yok
+SHOTS = os.environ.get("TAMGA_SHOTS", "")             # doluysa ekran görüntüleri buraya
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -147,11 +149,44 @@ for rel in (r"kamug\kamug", r"erk\erk", r"yazıt\yazit", r"mergen\mergen", r"tem
     if os.path.isfile(p):
         check(f"tamga_sync eş: {rel}", open(p, encoding="utf-8").read() == src)
 
+# yeni modüller
+from tamga import background as BG, ghapps as G, gpu as GPU, history as H  # noqa: E402
+H.add("winget", "Örnek", "1.0", "1.1", True)
+H.add("windows", "KB1", "", "", False, "0x80240022")
+hl = H.load()
+check("geçmiş: en yeni üstte", [x["name"] for x in hl] == ["KB1", "Örnek"] and hl[0]["ok"] is False)
+H.clear()
+check("geçmiş: temizlenir", H.load() == [])
+check("bildirim: bir kez", BG.fresh(["a:1:2", "b:1:1"]) == {"a:1:2", "b:1:1"} and BG.fresh(["a:1:2"]) == set()
+      and BG.fresh(["a:1:3"]) == {"a:1:3"})
+check("Windows açılışı: --tray", BG.started_in_tray(["tamga.exe", "--tray"]) and not BG.started_in_tray(["tamga.exe"]))
+check("GitHub deposu adresi", G.parse_repo("https://github.com/obsproject/obs-studio/releases") == "obsproject/obs-studio"
+      and G.parse_repo("obsproject/obs-studio") == "obsproject/obs-studio" and G.parse_repo("merhaba") == "")
+arp_fake = {"a": {"name": "OBS Studio", "version": "30.0.2", "icon": "", "machine": True},
+            "b": {"name": "Notepad++ (64-bit x64)", "version": "8.6", "icon": "", "machine": True}}
+check("GitHub uygulaması kurulu algılama",
+      (G.match_installed("obsproject/obs-studio", "OBS-Studio-31.0-Windows-x64-Installer.exe", arp_fake) or {})
+      .get("name") == "OBS Studio" and G.match_installed("someone/tool", "tool-setup.exe", arp_fake) is None)
+check("msi sessiz, exe sihirbaz", G.installer_command("C:/a/x.msi")[0] == "msiexec.exe"
+      and "/passive" in G.installer_command("C:/a/x.msi")[1] and G.installer_command("C:/a/x.exe") == ("C:/a/x.exe", ""))
+check("NVIDIA sürüm çevirisi", GPU.nvidia_version("32.0.16.2124") == "621.24"
+      and GPU.nvidia_version("31.0.15.5222") == "552.22")
+ads = GPU.parse_adapters(json.dumps([
+    {"name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU", "version": "32.0.16.2124", "pnp": "PCI\\VEN_10DE&DEV_25A0",
+     "date": "2025-01-01"},
+    {"name": "Microsoft Basic Display Adapter", "version": "10.0", "pnp": "ROOT"},
+    {"name": "Intel(R) UHD Graphics", "version": "30.0.101.1340", "pnp": "PCI\\VEN_8086&DEV_9A60"}]))
+check("ekran kartları okunur", [(a["vendor"], a["version"]) for a in ads] == [("nvidia", "621.24"), ("intel", "30.0.101.1340")])
+xml = (b'<LookupValueSearch><LookupValues><LookupValue ParentID="123"><Name>GeForce RTX 3050 Ti Laptop GPU</Name>'
+       b'<Value>962</Value></LookupValue></LookupValues></LookupValueSearch>')
+check("NVIDIA ürün kimliği", GPU.nv_product("NVIDIA GeForce RTX 3050 Ti Laptop GPU", xml) == ("962", "123"))
+check("sürücü yeni mi", GPU.newer("621.47", "621.24") and not GPU.newer("621.24", "621.24") and not GPU.newer("", "1"))
+
 if "--no-gui" not in sys.argv:
     print("arayüz")
     from PyQt6.QtCore import Qt
     import threading
-    from PyQt6.QtWidgets import QApplication, QLabel
+    from PyQt6.QtWidgets import QApplication, QCheckBox, QLabel
     app = QApplication(sys.argv)
     fake = {
         "tamga": {"version": "9.9", "page": "p", "asset_url": "u", "asset_name": "tamga-setup-9.9.exe"},
@@ -162,7 +197,14 @@ if "--no-gui" not in sys.argv:
         "mergen": {"version": "0.2", "page": "p", "asset_url": "u", "asset_name": "mergen-setup-0.2.exe"},
         "temirkapig": {"version": "0.1", "page": "p", "asset_url": "u", "asset_name": "temirkapig-setup-0.1.exe"},
     }
-    github.latest = lambda repo: dict(fake[next((a.id for a in A.APPS if a.repo == repo), "tamga")])
+    obs_rel = {"version": "31.0", "page": "p", "asset_url": "u", "asset_name": "OBS-Studio-31.0-Windows-x64-Installer.exe"}
+    github.latest = lambda repo, msi=False: dict(obs_rel if repo == "obsproject/obs-studio"
+                                                 else fake[next((a.id for a in A.APPS if a.repo == repo), "tamga")])
+    W.arp = lambda: dict(arp_fake)
+    GPU.adapters = lambda: [dict(a) for a in ads]
+    GPU.nv_latest = lambda name, cache=None: ({"version": "621.47", "url": "u", "size": "1.04 GB"}
+                                              if "NVIDIA" in name else {})
+    prefs.set("gh_apps", [{"repo": "obsproject/obs-studio", "name": "OBS Studio"}])
     prefs.set("releases_checked", 0)
     fake["kamug"].update(notes="## kamug 9.1\n\n- yeni", size=25 * 1024 ** 2)
     wg_fake = [{"name": "Discord", "id": "Discord.Discord", "version": "1.0", "available": "1.1", "source": "winget"},
@@ -187,8 +229,11 @@ if "--no-gui" not in sys.argv:
         started = []
         state = {}
 
-        def start(self, ids):
+        restore = []
+
+        def start(self, ids, restore=True):
             FakeInstaller.started.append(list(ids))
+            FakeInstaller.restore.append(restore)
             return 0
 
         def running(self):
@@ -232,8 +277,8 @@ if "--no-gui" not in sys.argv:
     w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     w.show()
     w._admin = FakeRunner()
-    w.check_updates(force=True)
     import time
+    w.check_updates(force=True)
     end = time.time() + 5
     while w._checking and time.time() < end:
         app.processEvents()
@@ -250,6 +295,28 @@ if "--no-gui" not in sys.argv:
           and not c["yazit"].btn_open.isVisible())
     check("erk: yayın yok", "yayın yok" in c["erk"].status.text() and not c["erk"].btn_act.isVisible())
     check("sürüm bilgisi önbelleğe yazılır", prefs.get("releases", {}).get("kamug", {}).get("version") == "9.1")
+
+    # GitHub'dan uygulamalar
+    def pump0(cond, secs=5):
+        end = time.time() + secs
+        while cond() and time.time() < end:
+            app.processEvents()
+            time.sleep(0.02)
+        app.processEvents()
+    w.gh.check()
+    pump0(lambda: w.gh.checking)
+    obs = w.gh.cards.get("obsproject/obs-studio")
+    check("GitHub: kart, kurulu sürüm, yeni sürüm", obs is not None and "30.0.2" in obs.status.text()
+          and "31.0" in obs.status.text() and obs.btn.text() == "Güncelle" and not obs.btn.isHidden())
+    check("GitHub: bekleyenlerde", any(k.startswith("gh:obsproject/obs-studio:31.0") for _, k, _ in w.pending_updates()))
+    boxes = w.findChildren(QCheckBox)
+    check("arka plan ayarları", any(cb.text() == "Önerilen güncellemeleri kendiliğinden kur" and not cb.isChecked()
+                                    for cb in boxes)
+          and any(cb.text().startswith("Windows güncellemelerinden önce") and cb.isChecked() for cb in boxes))
+    check("işaret kutusu tiki", any(f.startswith("check_") and f.endswith(".svg")
+                                     for f in os.listdir(os.environ["TAMGA_DATA_DIR"])))
+    if SHOTS:
+        w.grab().save(os.path.join(SHOTS, "aile.png"))
 
     # kurulum bitişi (sahte süreç)
     class P:
@@ -329,8 +396,17 @@ if "--no-gui" not in sys.argv:
           and "verilmedi" in w.wg_rows["Valve.Steam"].status.text())
     w.wg_failed["Valve.Steam"] = (-1978334975, False)      # 0x8A150101: uygulama açık
     w._fill_other()
+    w.wg_failed["Valve.Steam"] = (-1978334963, False)      # 0x8A15010D: başka sürüm kurulu (EndNote gibi)
+    w.wg = [dict(x, icon=sys.executable) if x["id"] == "Valve.Steam" else x for x in w.wg]
+    w._fill_other()
+    check("başka sürüm kurulu: uygulamayı aç", w.wg_rows["Valve.Steam"].btn.text() == "Uygulamayı aç")
+    w.wg_failed["Valve.Steam"] = (-1978334975, False)      # 0x8A150101: uygulama açık
+    w._fill_other()
     check("açık uygulama: kapat ve yeniden dene", "kapatıp" in w.wg_rows["Valve.Steam"].status.text()
           and w.wg_rows["Valve.Steam"].btn.text() == "Güncelle")
+    hl = H.load()
+    check("geçmiş: winget sonuçları yazılır", any(x["name"] == "Visual C++" and x["ok"] for x in hl)
+          and any(x["name"] == "Steam" and not x["ok"] for x in hl))
     check("yönetici kipi kutusu", not w.cb_admin.isChecked())
     w.cb_admin.setChecked(True)
     n_plain = len(wg_calls)
@@ -344,9 +420,10 @@ if "--no-gui" not in sys.argv:
     w.set_tab(2)
     w.wu.check()
     pump(lambda: w.wu.checking)
+    pump(lambda: not w.wu.gpu_rows)
     wu = w.wu
     check("Windows: satırlar, sayaç, varsayılan seçim", set(wu.rows) == {"sec-1", "drv-1", "def-1"}
-          and wu.sel == {"sec-1", "def-1"} and "Windows  ·  3" == w.tabs[2].text()
+          and wu.sel == {"sec-1", "def-1"} and "Windows  ·  4" == w.tabs[2].text()
           and wu.btn_install.text() == "Seçilenleri kur (2)" and list(wu.rows)[0] == "sec-1")
     check("Windows: Önemli işareti, boyut, tanımlarda boyut yok", wu.rows["sec-1"].findChild(QLabel, "Badge") is not None
           and "en çok 900 MB" in wu.rows["sec-1"].findChildren(QLabel, "Status")[0].text()
@@ -357,18 +434,35 @@ if "--no-gui" not in sys.argv:
     wu.hide("drv-1", True)
     pump(lambda: wu.hiding)
     check("Windows: gizle", hide_calls == [(["drv-1"], True)] and "drv-1" not in wu.rows
-          and "Windows  ·  2" == w.tabs[2].text() and wu.btn_hidden.isVisible())
+          and "Windows  ·  3" == w.tabs[2].text() and wu.btn_hidden.isVisible())
     FakeInstaller.state = {"phase": "install", "i": 1, "n": 2, "id": "sec-1", "results": {}}
     wu.install()
     wu._tick()
     check("Windows: kurulum kartı", FakeInstaller.started == [["sec-1", "def-1"]] and wu.p_card.isVisible()
+          and FakeInstaller.restore == [True]
           and "Kuruluyor" in wu.p_title.text() and wu.p_count.text() == "1 / 2" and not wu.btn_install.isVisible())
-    FakeInstaller.state = {"phase": "done", "reboot": True,
+    FakeInstaller.state = {"phase": "done", "reboot": True, "restore": "ok",
                            "results": {"sec-1": {"code": 2, "hr": 0}, "def-1": {"code": 4, "hr": -2145124318}}}
     wu._tick()
     check("Windows: sonuç, hata, yeniden başlatma", not wu.busy() and set(wu.rows) == {"def-1"}
           and "Kurulamadı" in wu.rows["def-1"].findChildren(QLabel, "Status")[0].text()
           and "1 kuruldu, 1 kurulamadı" in wu.status.text() and wu.rb_card.isVisible() and prefs.get("wu_reboot") is True)
+    check("Windows: geri yükleme noktası özette", "geri yükleme noktası oluşturuldu" in wu.status.text())
+    pump(lambda: "NVIDIA GeForce RTX 3050 Ti Laptop GPU" not in wu.gpu_rows)
+    g = wu.gpu_rows.get("NVIDIA GeForce RTX 3050 Ti Laptop GPU")
+    check("ekran kartı: yeni sürücü, kur düğmesi", g is not None and "621.47" in g.findChildren(QLabel, "Status")[0].text()
+          and g.btn.isVisible() and g.btn.text() == "Sürücüyü kur" and "Intel(R) UHD Graphics" in wu.gpu_rows
+          and not wu.gpu_rows["Intel(R) UHD Graphics"].btn.isVisible())
+    check("ekran kartı: sekme sayacında", w.tabs[2].text() == "Windows  ·  2")
+    check("geçmiş: Windows sonuçları", any(x["source"] == "windows" and x["ok"] for x in H.load()))
+    if SHOTS:
+        w.grab().save(os.path.join(SHOTS, "windows.png"))
+    from tamga.history_dialog import HistoryDialog
+    hd = HistoryDialog(w)
+    check("geçmiş penceresi", len(hd.findChildren(QLabel, "RowName")) == len(H.load()) > 0)
+    if SHOTS:
+        hd.grab().save(os.path.join(SHOTS, "gecmis.png"))
+    hd.deleteLater()
     w.set_tab(0)
 
     prefs.set("sync_apps", ["kamug"])

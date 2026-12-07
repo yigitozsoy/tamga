@@ -15,7 +15,10 @@ from PyQt6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCheck
 from . import REPO, __version__
 from . import apps as A
 from . import github, shared, theme
+from . import background as BG
+from . import history as H
 from . import winget as W
+from .gh_tab import GhSection
 from .wu_tab import WuPage
 from .config import DOWNLOAD_DIR, asset, prefs
 from .i18n import is_tr, t
@@ -349,8 +352,23 @@ class WgRow(QWidget):
         lay.addWidget(self.btn)
         self.refresh()
 
+    def own_updater(self):
+        """winget güncelleyemiyor (başka sürüm kurulu, ör. EndNote): uygulama kendi güncelleyicisiyle açılır."""
+        f = self.win.wg_failed.get(self.item["id"])
+        exe = self.item.get("icon") or ""
+        if f and W.reason(f[0]) == "other_version" and exe.lower().endswith(".exe") and os.path.isfile(exe):
+            return exe
+        return ""
+
     def _act(self):
         pid = self.item["id"]
+        exe = self.own_updater()
+        if exe and not self.win.wg_jobs.get(pid):
+            try:
+                os.startfile(exe)
+            except OSError:
+                pass
+            return
         if (self.win.wg_jobs.get(pid) or {}).get("phase") == "queued":
             self.win.dequeue(pid)
         else:
@@ -413,8 +431,12 @@ class WgRow(QWidget):
         else:
             self.btn.setEnabled(True)
             admin = w.wg_admin_able(pid)
-            self.btn.setText(t("wg_admin_try") if admin else t("update"))
-            self.btn.setToolTip(t("wg_admin_tip") if admin else "")
+            if self.own_updater():
+                self.btn.setText(t("wg_open_app"))
+                self.btn.setToolTip(t("wg_open_app_tip"))
+            else:
+                self.btn.setText(t("wg_admin_try") if admin else t("update"))
+                self.btn.setToolTip(t("wg_admin_tip") if admin else "")
             self.bar.hide()
 
 
@@ -440,6 +462,7 @@ class MainWindow(QMainWindow):
         self.rel = dict(prefs.get("releases") or {})
         self._checking = False
         self._procs = {}
+        self._old_ver = {}
         self._cancel = set()
         self._status_msg = ""
         # diğer uygulamalar (winget)
@@ -460,6 +483,18 @@ class MainWindow(QMainWindow):
         self.wg_tick = QTimer(self)
         self.wg_tick.timeout.connect(self._wg_tick)
         self.wu = WuPage(self)                  # Windows güncellemeleri (durumu yeniden kurulumlarda kalır)
+        self.gh = GhSection(self)               # GitHub'dan eklenen uygulamalar
+        # arka plan: görev çubuğu simgesi, düzenli denetim, bildirim
+        self._quitting = False
+        self.tray = BG.Tray(self)
+        self.tray.open_tab.connect(self.show_tab)
+        self.tray.check.connect(self.check_all)
+        self.tray.quit.connect(self.quit_app)
+        self.tray.show()
+        BG.sync_autostart()
+        self.bg_timer = QTimer(self)
+        self.bg_timer.timeout.connect(self._bg_tick)
+        self.bg_timer.start(10 * 60 * 1000)
 
         shared.seed()
         self._clean_downloads()
@@ -485,6 +520,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(800, self._fetch_sizes)
         if self.wu.due():
             QTimer.singleShot(1500, self.wu.check)
+        QTimer.singleShot(2000, self.gh.check)      # kurulu sürümler için kurulu programlar kaydı da okunur
 
     # -- durum
     def scan(self):
@@ -574,6 +610,11 @@ class MainWindow(QMainWindow):
         self.btn_self_notes.clicked.connect(self._self_notes)
         head.addWidget(self.btn_self_notes)
         head.addStretch(1)
+        hist = QPushButton(t("history"))
+        hist.setObjectName("Link")
+        hist.setCursor(Qt.CursorShape.PointingHandCursor)
+        hist.clicked.connect(self.show_history)
+        head.addWidget(hist)
         self.btn_check = QPushButton()
         self.btn_check.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_check.clicked.connect(self._check_tab)
@@ -604,8 +645,14 @@ class MainWindow(QMainWindow):
             lay.addWidget(card)
 
         lay.addSpacing(18)
+        self.gh.build(lay)
+
+        lay.addSpacing(18)
         lay.addWidget(self._section(t("shared")))
         lay.addWidget(self._settings_card())
+        lay.addSpacing(18)
+        lay.addWidget(self._section(t("bg_title")))
+        lay.addWidget(self._bg_card())
         lay.addStretch(1)
         self._build_other(page())
         self.wu.build(page())
@@ -959,6 +1006,18 @@ class MainWindow(QMainWindow):
         self._refresh_check_btn()
         self._fill_other()
         self._fetch_sizes()
+        self._notify_updates()
+        self._auto_install()
+
+    def _auto_install(self):
+        """Ayar açıksa önerilen güncellemeleri kendiliğinden kur: yalnızca yönetici izni gerektirmeyenler
+        (kullanıcıya kurulu olanlar), yalnızca tamga arka plandayken. Gerisi bildirimle beklenir."""
+        if not prefs.get("auto_install", False) or self.isVisible() or self.wg_jobs:
+            return
+        for x in self._ordered():
+            if (not self.wg_hidden(x) and W.recommended(x["id"]) and x["id"] not in self.wg_failed
+                    and not W.machine_installed(x["name"])):
+                self.update_pkg(x["id"])
 
     # sırayla güncelleme
     def wg_err_key(self, pid):
@@ -1094,6 +1153,9 @@ class MainWindow(QMainWindow):
             self.wg_tick.stop()
         b = self.wg_batch
         b["done"] += 1
+        item = next((x for x in self.wg if x["id"] == pid), {"name": pid})
+        H.add("winget", item.get("name") or pid, item.get("version", ""), item.get("available", ""), W.ok(code),
+              "" if W.ok(code) else W.code_hex(code))
         if W.ok(code):
             b["ok"] += 1
             self.wg = [x for x in self.wg if x["id"] != pid]
@@ -1263,6 +1325,8 @@ class MainWindow(QMainWindow):
                 self.bus.release.emit(a.id, github.latest(a.repo))
             self.bus.check_done.emit()
         threading.Thread(target=work, daemon=True).start()
+        if force:
+            self.gh.check()
 
     def _on_release(self, aid, info):
         if info.get("error") in ("net", "rate") and self.rel.get(aid, {}).get("version"):
@@ -1279,6 +1343,7 @@ class MainWindow(QMainWindow):
                                    for k, v in self.rel.items()},
                       "releases_checked": time.time()})
         self._refresh_check_btn()
+        self._notify_updates()
 
     # -- indir + kur
     def install(self, aid):
@@ -1296,6 +1361,7 @@ class MainWindow(QMainWindow):
                 return
         name = os.path.basename(rel.get("asset_name") or f"{aid}-setup.exe")
         dest = os.path.join(DOWNLOAD_DIR, name)
+        self._old_ver[aid] = self.inst[aid].version if self.inst.get(aid) else ""     # geçmiş için
         self.jobs[aid] = {"phase": "download", "p": -1}
         self.cards[aid].refresh()
 
@@ -1397,7 +1463,8 @@ class MainWindow(QMainWindow):
                 return
             self.jobs[SELF] = {"phase": "install", "p": 1000}
             self._refresh_self()
-            QTimer.singleShot(400, QApplication.instance().quit)   # dosyalar kilitli kalmasın
+            H.add("self", "tamga", __version__, (self.rel.get(SELF) or {}).get("version", ""))
+            QTimer.singleShot(400, self.quit_app)               # dosyalar kilitli kalmasın
             return
         # Inno Setup: sihirbazsız, ilerleme penceresiyle; açık uygulamayı kapatıp sonra yeniden açar
         args = [path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS"]
@@ -1420,6 +1487,9 @@ class MainWindow(QMainWindow):
                 os.remove(path)
             except OSError:
                 pass
+            old = self._old_ver.pop(aid, "")
+            H.add("family", A.BY_ID[aid].name, old, (self.rel.get(aid) or {}).get("version", ""), code == 0,
+                  "" if code == 0 else str(code))
             if code != 0:
                 self._show_card_error(aid, t("inst_failed"))
             elif A.BY_ID[aid].shares_theme and aid in (prefs.get("sync_apps") or []):
@@ -1440,10 +1510,126 @@ class MainWindow(QMainWindow):
         st = self.cards[aid].status
         st.setText(st.text() + "  ·  " + text)
 
+    # -- arka plan
+    def _bg_card(self):
+        card = QFrame()
+        card.setObjectName("Card")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setSpacing(10)
+
+        def box(key, text, tip, default, on_change=None, checked=None):
+            cb = QCheckBox(t(text))
+            cb.setCursor(Qt.CursorShape.PointingHandCursor)
+            cb.setToolTip(t(tip))
+            cb.setChecked(bool(prefs.get(key, default)) if checked is None else checked)
+
+            def changed(on):
+                prefs.set(key, bool(on))
+                if on_change:
+                    on_change(bool(on))
+            cb.toggled.connect(changed)
+            lay.addWidget(cb)
+            return cb
+
+        if BG.can_autostart():
+            box("autostart", "bg_autostart", "bg_autostart_tip", True, BG.set_autostart, BG.autostart_enabled())
+        box("tray", "bg_tray", "bg_tray_tip", True)
+        box("notify", "bg_notify", "bg_notify_tip", True)
+        box("auto_install", "bg_auto", "bg_auto_tip", False)
+        box("restore_point", "bg_restore", "bg_restore_tip", True)
+        return card
+
+    def _bg_tick(self):
+        """Arka planda düzenli denetim: tamga uygulamaları saatte bir, diğerleri 3 saatte bir, Windows 6 saatte bir."""
+        now = time.time()
+        if now - float(prefs.get("releases_checked", 0) or 0) > CHECK_EVERY:
+            self.check_updates()
+            self.gh.check()
+        if now - float(prefs.get("wg_checked", 0) or 0) > 3 * 3600:
+            self.check_other()
+        if self.wu.due():
+            self.wu.check()
+
+    def check_all(self):
+        self.check_updates(force=True)
+        self.check_other()
+        self.wu.check()
+
+    def pending_updates(self):
+        """Bekleyen tüm güncellemeler: [(sekme, anahtar, ad)]. Anahtarda sürüm var: yeni sürüm yeniden bildirilir."""
+        out = []
+        for a in A.APPS:
+            inst, rv = self.inst.get(a.id), (self.rel.get(a.id) or {}).get("version", "")
+            if inst and rv and A.is_newer(rv, inst.version):
+                out.append((0, f"app:{a.id}:{rv}", a.name))
+        sv = self._self_newer()
+        if sv:
+            out.append((0, f"app:tamga:{sv}", "tamga"))
+        for repo, name, v in self.gh.pending():
+            out.append((0, f"gh:{repo}:{v}", name))
+        for x in self.wg_visible():
+            out.append((1, f"wg:{x['id']}:{x.get('available', '')}", x["name"]))
+        for uid, title in self.wu.pending():
+            out.append((2, f"wu:{uid}", title))
+        for name, v in self.wu.gpu_pending():
+            out.append((2, f"gpu:{name}:{v}", name))
+        return out
+
+    def _notify_updates(self):
+        """Yeni çıkan güncellemeleri bildir (aynısını bir kez); pencere öndeyse yalnızca görüldü say."""
+        try:
+            items = self.pending_updates()
+        except (RuntimeError, AttributeError):
+            return
+        self.tray.set_count(len(items))
+        new = BG.fresh(k for _, k, _ in items)
+        if not new or not prefs.get("notify", True) or (self.isVisible() and self.isActiveWindow()):
+            return
+        fresh = [x for x in items if x[1] in new]
+        names = [x[2] for x in fresh]
+        more = len(names) - 3
+        text = t("notify_text", n=len(fresh), a=", ".join(names[:3]) + (f"  +{more}" if more > 0 else ""))
+        self.tray.notify(t("notify_title"), text, tab=fresh[0][0])
+
+    def show_tab(self, i=-1):
+        if i is not None and i >= 0:
+            self.set_tab(i)
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def show_history(self):
+        from .history_dialog import HistoryDialog
+        HistoryDialog(self).exec()
+
+    def _save_geometry(self):
+        if self.isVisible() and not self.isMinimized():
+            g = self.geometry()
+            prefs.set("window_geometry", [g.x(), g.y(), g.width(), g.height()])
+
+    def quit_app(self):
+        self._quitting = True
+        self._save_geometry()
+        self.tray.hide()
+        self._admin.close()
+        QApplication.instance().quit()
+
     def closeEvent(self, e):
-        g = self.geometry()
-        prefs.set("window_geometry", [g.x(), g.y(), g.width(), g.height()])
+        self._save_geometry()
+        if not self._quitting and BG.keep_running():
+            e.ignore()
+            self.hide()                     # arka planda denetime devam
+            if not prefs.get("tray_hinted"):
+                prefs.set("tray_hinted", True)
+                self.tray.notify("tamga", t("tray_hint"))
+            return
+        self._quitting = True
+        self.tray.hide()
         super().closeEvent(e)
+        QApplication.instance().quit()
 
     def sizeHint(self):
         return QSize(780, 860)

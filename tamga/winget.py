@@ -141,7 +141,8 @@ def machine_installed(name):
 
 
 def arp():
-    """Kurulu programlar: küçük harfli görünen ad -> {icon, machine}. Aynı ad iki yerdeyse kullanıcınınki."""
+    """Kurulu programlar: küçük harfli görünen ad -> {icon, machine, name, version}. Aynı ad iki yerdeyse
+    kullanıcınınki."""
     out = {}
     try:
         import winreg
@@ -165,6 +166,10 @@ def arp():
                 try:
                     with winreg.OpenKey(root, sub) as k:
                         name = str(winreg.QueryValueEx(k, "DisplayName")[0]).strip()
+                        try:
+                            ver = str(winreg.QueryValueEx(k, "DisplayVersion")[0]).strip()
+                        except OSError:
+                            ver = ""
                         icon = ""
                         try:
                             icon = _icon_path(str(winreg.QueryValueEx(k, "DisplayIcon")[0]))
@@ -178,8 +183,10 @@ def arp():
                 except OSError:
                     continue
                 if name:
-                    e = out.setdefault(name.lower(), {"icon": icon, "machine": hive != winreg.HKEY_CURRENT_USER})
+                    e = out.setdefault(name.lower(), {"icon": icon, "machine": hive != winreg.HKEY_CURRENT_USER,
+                                                      "name": name, "version": ver})
                     e["icon"] = e["icon"] or icon
+                    e["version"] = e["version"] or ver
     return out
 
 
@@ -296,8 +303,9 @@ def _signed(c):
     return c - (1 << 32) if c >= (1 << 31) else c
 
 
-def run_elevated(file, params):
-    """Yönetici olarak (Windows izin sorar), gizli pencerede çalıştır. -> (süreç tutamacı, 0) | (None, hata)."""
+def run_elevated(file, params, verb="runas", show=0):
+    """Yönetici olarak (Windows izin sorar), gizli pencerede çalıştır. -> (süreç tutamacı, 0) | (None, hata).
+    verb="open", show=1: normal açılış (kurulum sihirbazı gibi; gerekirse izni kendisi ister), yine beklenebilir."""
     import ctypes
     from ctypes import wintypes
 
@@ -309,7 +317,7 @@ def run_elevated(file, params):
                     ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
 
     sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40 | 0x100,      # NOCLOSEPROCESS | NOASYNC
-              lpVerb="runas", lpFile=file, lpParameters=params, nShow=0)
+              lpVerb=verb, lpFile=file, lpParameters=params, nShow=show)
     shell32 = ctypes.WinDLL("shell32", use_last_error=True)
     if not shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
         return None, ctypes.get_last_error() or DENIED

@@ -17,20 +17,22 @@ def _get(url, timeout=12):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def pick_asset(assets):
-    """Kurulum dosyasını seçer: .exe, arm64 değil; "setup" ya da "x64" geçen öncelikli."""
+def pick_asset(assets, msi=False):
+    """Kurulum dosyasını seçer: .exe (msi=True ise .msi de), arm64 değil; "setup" ya da "x64" geçen öncelikli."""
     best, score = None, -1
+    exts = (".exe", ".msi") if msi else (".exe",)
     for a in assets or []:
         name = str(a.get("name", "")).lower()
-        if not name.endswith(".exe") or "arm64" in name:
+        if not name.endswith(exts) or re.search(r"arm64|aarch64|\bx86\b|i686|win32", name):
             continue
-        s = 1 + ("setup" in name) * 2 + ("x64" in name) * 2 - ("portable" in name) * 2
+        s = 1 + ("setup" in name or "install" in name or name.endswith(".msi")) * 2 + \
+            ("x64" in name or "amd64" in name or "x86_64" in name) * 2 - ("portable" in name) * 2
         if s > score:
             best, score = a, s
     return best
 
 
-def latest(repo):
+def latest(repo, msi=False):
     """{"version", "page", "asset_url", "asset_name", "size"}; sürüm yoksa / depo özelse {"error": "none"}."""
     try:
         with _get(f"https://api.github.com/repos/{repo}/releases/latest") as r:
@@ -41,7 +43,7 @@ def latest(repo):
         return {"error": "net"}
     tag = str(data.get("tag_name", ""))
     m = re.search(r"\d+(?:\.\d+){0,2}", tag)
-    a = pick_asset(data.get("assets"))
+    a = pick_asset(data.get("assets"), msi)
     return {
         "version": A.short(m.group(0)) if m else "",
         "page": str(data.get("html_url", f"https://github.com/{repo}/releases/latest")),

@@ -1,4 +1,5 @@
 """Windows sekmesi: Windows Update'teki bekleyen güncellemeler; seç, kur (tek yönetici izni), gizle."""
+import os
 import threading
 import time
 
@@ -7,8 +8,12 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton,
                              QVBoxLayout, QWidget)
 
+from . import github
+from . import gpu as GPU
+from . import history as H
+from . import winget as W
 from . import winupdate as U
-from .config import prefs
+from .config import DOWNLOAD_DIR, prefs
 from .i18n import t
 
 CHECK_EVERY = 6 * 3600      # arama yarım dakika sürüyor: kendiliğinden en fazla 6 saatte bir
@@ -82,9 +87,85 @@ class WuRow(QWidget):
         lay.addWidget(self.btn, 0, Qt.AlignmentFlag.AlignTop)
 
 
+class GpuRow(QWidget):
+    """Ekran kartı: kurulu sürücü, (NVIDIA'da) en yenisi, indir-kur ya da üreticinin aracı / sayfası."""
+
+    def __init__(self, a, page):
+        super().__init__()
+        self.a, self.page = a, page
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(18, 10, 14, 10)
+        lay.setSpacing(14)
+        mid = QVBoxLayout()
+        mid.setSpacing(1)
+        name = QLabel(a["name"])
+        name.setObjectName("RowName")
+        mid.addWidget(name)
+        lat = page.gpu_latest.get(a["name"]) or {}
+        newer = GPU.newer(lat.get("version"), a.get("version"))
+        parts = [t("gpu_driver", v=a.get("version") or "?") + (f" ({a['date']})" if a.get("date") else "")]
+        state = ""
+        if newer:
+            parts.append(t("new_v", v=lat["version"]))
+            if lat.get("size"):
+                parts.append(lat["size"].replace(".", ",") if page.tr() else lat["size"])
+            state = "new"
+        elif lat.get("version"):
+            parts.append(t("up_to_date"))
+        elif a.get("vendor") in ("amd", "intel"):
+            parts.append(t("gpu_vendor_check"))
+        job = page.gpu_job if page.gpu_job and page.gpu_job.get("name") == a["name"] else None
+        if job and job.get("err"):
+            parts.append(t(job["err"]))
+            state = "err"
+        st = QLabel("  ·  ".join(parts))
+        st.setObjectName("Status")
+        st.setWordWrap(True)
+        st.setProperty("state", state)
+        mid.addWidget(st)
+        self.bar = QProgressBar()
+        self.bar.setTextVisible(False)
+        self.bar.setRange(0, 1000)
+        running = bool(job) and not job.get("err")
+        self.bar.setVisible(running)
+        if running:
+            if job.get("phase") == "download" and job.get("p", -1) >= 0:
+                self.bar.setValue(job["p"])
+            else:
+                self.bar.setRange(0, 0)
+        mid.addWidget(self.bar)
+        lay.addLayout(mid, 1)
+        v = a.get("vendor")
+        tool = GPU.tool(v)
+        link = QPushButton(t("gpu_tool_" + v) if tool and v else t("gpu_page"))
+        link.setObjectName("Link")
+        link.setCursor(Qt.CursorShape.PointingHandCursor)
+        link.clicked.connect(lambda: page.open_tool(v, tool))
+        link.setVisible(bool(v))
+        lay.addWidget(link)
+        self.btn = QPushButton()
+        self.btn.setObjectName("Primary")
+        self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        if running:
+            p = job.get("p", -1)
+            self.btn.setText(t("downloading", p=f"%{p // 10}" if p >= 0 else "") if job["phase"] == "download"
+                             else t("gh_installing"))
+            self.btn.setEnabled(False)
+        else:
+            self.btn.setText(t("gpu_install"))
+            self.btn.setToolTip(t("gpu_install_tip"))
+        self.btn.setVisible((newer and bool(lat.get("url"))) or running)
+        self.btn.clicked.connect(lambda: page.install_driver(a["name"]))
+        lay.addWidget(self.btn)
+
+
 class WuPage(QObject):
     searched = pyqtSignal(list, bool, int)
     hid = pyqtSignal(list, bool, int)
+    gpu_done = pyqtSignal(list, dict)
+    gpu_prog = pyqtSignal(int, int)
+    gpu_dl = pyqtSignal(str)
+    gpu_fail = pyqtSignal()
 
     def __init__(self, win):
         super().__init__(win)
@@ -106,6 +187,22 @@ class WuPage(QObject):
         self.timer.timeout.connect(self._tick)
         self.searched.connect(self._on_search)
         self.hid.connect(self._on_hidden)
+        # ekran kartları
+        self.gpus = [g for g in (prefs.get("gpus") or []) if isinstance(g, dict) and g.get("name")]
+        self.gpu_latest = dict(prefs.get("gpu_latest") or {})
+        self.gpu_job = None         # {name, phase, p, err}
+        self.gpu_proc = None
+        self.gpu_done.connect(self._on_gpus)
+        self.gpu_prog.connect(self._on_gpu_prog)
+        self.gpu_dl.connect(self._on_gpu_dl)
+        self.gpu_fail.connect(self._on_gpu_fail)
+        self.gpu_timer = QTimer(self)
+        self.gpu_timer.timeout.connect(self._gpu_poll)
+
+    @staticmethod
+    def tr():
+        from .i18n import is_tr
+        return is_tr()
 
     def busy(self):
         return self.job is not None
@@ -195,8 +292,152 @@ class WuPage(QObject):
         hint.setWordWrap(True)
         hint.setContentsMargins(4, 2, 4, 0)
         lay.addWidget(hint)
+
+        # ekran kartı sürücüleri
+        lay.addSpacing(18)
+        lay.addWidget(self.win._section(t("gpu_title")))
+        self.gpu_card = QFrame()
+        self.gpu_card.setObjectName("Card")
+        self.gpu_lst = QVBoxLayout(self.gpu_card)
+        self.gpu_lst.setContentsMargins(0, 4, 0, 4)
+        self.gpu_lst.setSpacing(0)
+        lay.addWidget(self.gpu_card)
+        ghint = QLabel(t("gpu_hint"))
+        ghint.setObjectName("Muted")
+        ghint.setWordWrap(True)
+        ghint.setContentsMargins(4, 2, 4, 0)
+        lay.addWidget(ghint)
         lay.addStretch(1)
         self.fill()
+        self.fill_gpus()
+
+    def fill_gpus(self):
+        try:
+            while self.gpu_lst.count():
+                w = self.gpu_lst.takeAt(0).widget()
+                if w:
+                    w.hide()
+                    w.setParent(None)
+                    w.deleteLater()
+        except RuntimeError:
+            return
+        self.gpu_rows = {}
+        for i, a in enumerate(self.gpus):
+            if i:
+                d = QFrame()
+                d.setObjectName("Divider")
+                self.gpu_lst.addWidget(d)
+            r = GpuRow(a, self)
+            self.gpu_rows[a["name"]] = r
+            self.gpu_lst.addWidget(r)
+        self.gpu_card.setVisible(bool(self.gpus))
+        self.refresh()
+
+    def gpu_pending(self):
+        """Yeni sürücüsü olan kartlar: [(ad, yeni sürüm)]."""
+        return [(a["name"], self.gpu_latest[a["name"]]["version"]) for a in self.gpus
+                if GPU.newer((self.gpu_latest.get(a["name"]) or {}).get("version"), a.get("version"))]
+
+    def _gpu_work(self):
+        ads = GPU.adapters()
+        cache = dict(prefs.get("nv_ids") or {})
+        latest = {}
+        for a in ads:
+            if a["vendor"] == "nvidia":
+                info = GPU.nv_latest(a["name"], cache)
+                if info:
+                    latest[a["name"]] = info
+        self.gpu_done.emit(ads, {"latest": latest, "nv_ids": cache})
+
+    def _on_gpus(self, ads, d):
+        if ads:
+            self.gpus = ads
+        for k, v in (d.get("latest") or {}).items():
+            self.gpu_latest[k] = v
+        prefs.update({"gpus": self.gpus, "gpu_latest": self.gpu_latest, "nv_ids": d.get("nv_ids") or {}})
+        self.fill_gpus()
+        self.win._notify_updates()
+
+    def open_tool(self, vendor, tool):
+        if tool:
+            try:
+                os.startfile(tool)
+                return
+            except OSError:
+                pass
+        QDesktopServices.openUrl(QUrl(GPU.PAGES.get(vendor, GPU.PAGES["nvidia"])))
+
+    def install_driver(self, name):
+        lat = self.gpu_latest.get(name) or {}
+        url = lat.get("url")
+        if not url or (self.gpu_job and not self.gpu_job.get("err")):
+            return
+        dest = os.path.join(DOWNLOAD_DIR, "drivers", os.path.basename(url.split("?")[0]) or "driver.exe")
+        old = next((a.get("version", "") for a in self.gpus if a["name"] == name), "")
+        self.gpu_job = {"name": name, "phase": "download", "p": -1, "old": old, "new": lat.get("version", "")}
+        self.fill_gpus()
+
+        def work():
+            last = [0.0]
+
+            def prog(got, total):
+                now = time.monotonic()
+                if now - last[0] > 0.2 or got == total:
+                    last[0] = now
+                    self.gpu_prog.emit(got, total)
+            try:
+                github.download(url, dest, prog)
+                self.gpu_dl.emit(dest)
+            except Exception:
+                self.gpu_fail.emit()
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_gpu_prog(self, got, total):
+        j = self.gpu_job
+        if not j:
+            return
+        j["p"] = int(got * 1000 / total) if total else -1
+        r = self.gpu_rows.get(j["name"])
+        try:
+            if r and j["p"] >= 0:
+                r.bar.setRange(0, 1000)
+                r.bar.setValue(j["p"])
+                r.btn.setText(t("downloading", p=f"%{j['p'] // 10}"))
+        except RuntimeError:
+            pass
+
+    def _on_gpu_dl(self, path):
+        """Üreticinin kurulum sihirbazı açılır (izni kendisi ister); kapanınca sürüm yeniden okunur."""
+        h, err = W.run_elevated(path, "", verb="open", show=1)
+        if not h:
+            self.gpu_job.update(err="wg_err_denied" if err == W.DENIED else "inst_failed")
+            self.fill_gpus()
+            return
+        self.gpu_proc = (h, path)
+        self.gpu_job["phase"] = "install"
+        self.gpu_timer.start(2000)
+        self.fill_gpus()
+
+    def _gpu_poll(self):
+        if not self.gpu_proc or W.proc_running(self.gpu_proc[0]):
+            return
+        h, path = self.gpu_proc
+        W.proc_close(h)
+        self.gpu_proc = None
+        self.gpu_timer.stop()
+        j, self.gpu_job = self.gpu_job or {}, None
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        threading.Thread(target=self._gpu_work, daemon=True).start()     # yeni sürümü oku
+        H.add("driver", j.get("name", ""), j.get("old", ""), j.get("new", ""), True, t("gpu_hist_note"))
+        self.fill_gpus()
+
+    def _on_gpu_fail(self):
+        if self.gpu_job:
+            self.gpu_job["err"] = "dl_failed"
+        self.fill_gpus()
 
     def fill(self):
         try:
@@ -255,7 +496,8 @@ class WuPage(QObject):
             self.btn_install.setEnabled(nsel > 0 and not self.checking)
             self.rb_card.setVisible(self.reboot and not self.busy())
             self._refresh_progress()
-            self.win.tabs[2].setText(t("tab_windows") + (f"  ·  {n}" if n else ""))
+            n_all = n + len(self.gpu_pending())
+            self.win.tabs[2].setText(t("tab_windows") + (f"  ·  {n_all}" if n_all else ""))
         except (RuntimeError, AttributeError):
             pass
 
@@ -271,6 +513,8 @@ class WuPage(QObject):
             self.p_title.setText(t("wu_downloading", a=a))
         elif ph == "install":
             self.p_title.setText(t("wu_installing", a=a))
+        elif ph == "restore":
+            self.p_title.setText(t("wu_restore_making"))
         else:
             self.p_title.setText(t("wu_preparing"))
         i, n = int(j.get("i") or 0), int(j.get("n") or 0)
@@ -298,6 +542,12 @@ class WuPage(QObject):
         self.win._refresh_check_btn()
         self.refresh()
         threading.Thread(target=lambda: self.searched.emit(*U.search()), daemon=True).start()
+        if not (self.gpu_job and not self.gpu_job.get("err")):
+            threading.Thread(target=self._gpu_work, daemon=True).start()
+
+    def pending(self):
+        """Bildirimler için bekleyen güncellemeler: [(kimlik, başlık)]."""
+        return [(u["id"], u.get("title") or u["id"]) for u in self.visible()]
 
     def _on_search(self, ups, reboot, err):
         self.checking = False
@@ -314,12 +564,13 @@ class WuPage(QObject):
             prefs.update({"wu_updates": ups, "wu_reboot": reboot, "wu_checked": time.time()})
         self.win._refresh_check_btn()
         self.fill()
+        self.win._notify_updates()
 
     def install(self):
         ids = [u["id"] for u in self.visible() if u["id"] in self.sel]
         if not ids or self.busy():
             return
-        err = self.inst.start(ids)
+        err = self.inst.start(ids, restore=bool(prefs.get("restore_point", True)))
         if err:
             self.summary = t("wg_err_denied") if err == 1223 else t("wu_fail", c=f"0x{err & 0xFFFFFFFF:08X}")
             self.refresh()
@@ -352,6 +603,11 @@ class WuPage(QObject):
                 if k not in res:
                     bad[k] = int((st or {}).get("hr") or -1)
         self.failed.update(bad)
+        titles = {u["id"]: (u.get("title") or u["id"], u.get("kb") or "") for u in self.ups}
+        for k in ok:
+            H.add("windows", titles.get(k, (k, ""))[0], "", ("KB" + titles[k][1]) if titles.get(k, ("", ""))[1] else "")
+        for k, hr in bad.items():
+            H.add("windows", titles.get(k, (k, ""))[0], "", "", False, f"0x{hr & 0xFFFFFFFF:08X}")
         self.ups = [u for u in self.ups if u["id"] not in ok]
         self.sel -= set(ok)
         if (st or {}).get("reboot"):
@@ -359,6 +615,9 @@ class WuPage(QObject):
         s = [t("wu_done_ok", n=len(ok))] if ok else []
         if bad:
             s.append(t("wu_done_fail", n=len(bad)))
+        rp = (st or {}).get("restore")
+        if rp:
+            s.append(t("wu_restore_" + rp))
         self.summary = ", ".join(s)
         prefs.update({"wu_updates": self.ups, "wu_reboot": self.reboot})
         self.fill()

@@ -1,3 +1,7 @@
+> **Ortak hafıza:** Çalışma tarzı, tasarım zevki ve iş akışı kuralları `C:\Users\yigit\Documents\bilig\AGENTS.md` dosyasında (tek kaynak, tüm hesaplar ve Gemini için).
+> İşe başlarken onu ve `C:\Users\yigit\Documents\bilig\20 Projeler\Uygulamalar\tamga\DEVIR.md` dosyasını oku; kullanıcı "devret" deyince DEVIR.md'nin en üstüne kayıt ekle.
+> Uygulamalar `C:\Users\yigit\OneDrive\Desktop\apps\<ad>` altında.
+
 # tamga — Claude için proje notları
 
 **tamga**: Yiğit Özsoy'un Windows uygulama ailesinin (erk, bediz, kamug, yazıt, mergen, temir kapıg) başlatıcısı. PyQt6, yalnızca Windows 10/11 64-bit.
@@ -16,7 +20,14 @@ tamga/winget.py       "Diğer uygulamalar" sekmesi: `winget upgrade` tablosunu k
                       boyut (`winget show` SHA256 üstündeki adres + HEAD), indirme ilerlemesi (%TEMP%\WinGet\<id>.<sürüm>, os.stat)
 tamga/winupdate.py   Windows Update COM'u (Microsoft.Update.Session) PowerShell ile: arama (yöneticisiz, ~30 sn, JSON),
                       kurma (yönetici PowerShell bir kez, ilerleme durum dosyasında), gizleme; tür sınıflandırma kimliğinden
-tamga/wu_tab.py       "Windows" sekmesi (WuPage): seç / kur / gizle, ilerleme kartı, yeniden başlatma
+tamga/wu_tab.py       "Windows" sekmesi (WuPage): seç / kur / gizle, ilerleme kartı, yeniden başlatma, ekran kartı sürücüleri (GpuRow)
+tamga/gpu.py          ekran kartları (Win32_VideoController), NVIDIA en yeni sürücü (lookupValueSearch + DriverManualLookup,
+                      resmî olmayan servis), NVIDIA sürümü Windows sürümünden (32.0.16.2124 -> 621.24), üretici aracı
+tamga/ghapps.py       "GitHub'dan uygulamalar": eklenen depolar (tercih gh_apps), kurulu eşleme kaldırma kaydından (winget.arp)
+tamga/gh_tab.py       aile sekmesindeki GitHub bölümü (GhSection / GhCard): denetle, indir, kurulumu aç (msi: /passive)
+tamga/background.py   simge (QSystemTrayIcon), Windows açılışı (HKCU Run "tamga" = exe --tray, yalnızca kurulu exe),
+                      bildirimler bir kez (tercih notified: "kaynak:kimlik:sürüm")
+tamga/history.py      güncelleme geçmişi (DATA_DIR/history.json, en yeni üstte, 500); history_dialog.py penceresi
 tamga/shared.py       ortak anahtarları uygulamaların tercih dosyasına yazar
 tamga/palette.py      yazıt/erk/kamug ile birebir aynı tema çeşitleri ve vurgular (yazıt theme.py'den kopya)
 sync/tamga_sync.py    kamug/erk/yazıt/mergen/temirkapig içindeki tamga_sync.py'nin ana kopyası (smoke test eşliği denetler)
@@ -45,4 +56,9 @@ packaging/            build.ps1, tamga.spec, installer.iss (AppId {FB53E9DE-E7AE
   1.6'da sıra sonsuza kadar "Kuruluyor…" kaldı). Sonuç / durum dosyasını tamga önceden açar, yönetici süreç yalnızca
   içine yazar (`WriteAllText`, taşıma / yeniden adlandırma yok).
 - Sürüm notu: build.yml etiketlenen commit'in mesajını yayın gövdesi yapar; commit mesajını sürüm notu gibi yaz.
+- Pencere kapatılınca tamga simgede kalır (tercih tray): `setQuitOnLastWindowClosed(False)`, çıkış `quit_app`.
+  Simgede kendiliğinden kurma (auto_install, varsayılan kapalı) yalnızca önerilen ve yönetici istemeyen paketler.
+- Windows güncellemelerinden önce `Checkpoint-Computer` (restore_point, varsayılan açık); Windows 24 saatte bir
+  noktaya izin verir (recent), Sistem Geri Yükleme kapalıysa fail: kurulum yine sürer.
+- Testler offscreen; ekran görüntüsü için `TAMGA_SHOTS=<klasör>` ve yazı görünsün diye `QT_QPA_FONTDIR=C:\Windows\Fonts`.
 - Test: `python tests/smoke_test.py` (LOCALAPPDATA ve TAMGA_DATA_DIR geçici klasöre, ağ sahte, pencere ekranda değil).
