@@ -31,7 +31,7 @@ class WuRow(QWidget):
         self.u, self.page = u, page
         uid = u["id"]
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 10, 14, 10)
+        lay.setContentsMargins(16, 9, 14, 9)
         lay.setSpacing(14)
         self.cb = QCheckBox()
         self.cb.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -94,7 +94,7 @@ class GpuRow(QWidget):
         super().__init__()
         self.a, self.page = a, page
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 10, 14, 10)
+        lay.setContentsMargins(16, 9, 14, 9)
         lay.setSpacing(14)
         mid = QVBoxLayout()
         mid.setSpacing(1)
@@ -249,7 +249,7 @@ class WuPage(QObject):
         self.rb_card = QFrame()
         self.rb_card.setObjectName("Card")
         rl = QHBoxLayout(self.rb_card)
-        rl.setContentsMargins(20, 14, 14, 14)
+        rl.setContentsMargins(16, 11, 14, 11)
         rl.setSpacing(14)
         rt = QLabel(t("wu_reboot"))
         rt.setObjectName("RowName")
@@ -265,7 +265,7 @@ class WuPage(QObject):
         self.p_card = QFrame()
         self.p_card.setObjectName("Card")
         pl = QVBoxLayout(self.p_card)
-        pl.setContentsMargins(20, 14, 14, 14)
+        pl.setContentsMargins(16, 11, 14, 11)
         pl.setSpacing(6)
         ptop = QHBoxLayout()
         self.p_title = QLabel()

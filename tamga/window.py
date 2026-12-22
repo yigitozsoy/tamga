@@ -8,8 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PyQt6.QtCore import QFileInfo, QObject, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices, QIcon, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QCheckBox, QFileIconProvider, QFrame, QGridLayout,
-                             QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox, QProgressBar, QPushButton,
+from PyQt6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup, QFileIconProvider, QFrame,
+                             QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton,
                              QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import REPO, __version__
@@ -18,11 +18,14 @@ from . import github, shared, theme
 from . import background as BG
 from . import history as H
 from . import winget as W
+from .frame import FramelessWindow, dwm
 from .gh_tab import GhSection
+from .glass import Menu
 from .wu_tab import WuPage
 from .config import DOWNLOAD_DIR, asset, prefs
 from .i18n import is_tr, t
 from .palette import ACCENTS, VARIANTS
+from .widgets import IconButton, SpinButton, Switch, TitleBar, label_col, setting_row
 
 CHECK_EVERY = 3600          # GitHub'a en fazla saatte bir (elle denetim hariç)
 SELF = "tamga"              # tamga'nın kendi sürüm kaydı (self.rel / self.jobs anahtarı)
@@ -81,7 +84,7 @@ class VariantSwatch(QAbstractButton):
         self.vid = vid
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedSize(112, 92)
+        self.setFixedSize(98, 80)
         v = VARIANTS[vid]
         self.setToolTip(v[0] if is_tr() else v[1])
 
@@ -89,7 +92,7 @@ class VariantSwatch(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         c = theme.variant_palette(self.vid)
-        box = QRectF(4, 3, self.width() - 8, 58)
+        box = QRectF(4, 3, self.width() - 8, 48)
         if self.isChecked():
             p.setPen(QPen(theme.qcolor(theme.accent()), 2.5))
         elif self.underMouse():
@@ -97,22 +100,22 @@ class VariantSwatch(QAbstractButton):
         else:
             p.setPen(QPen(theme.qcolor(theme.color("divider")), 1))
         p.setBrush(theme.qcolor(c["bg"]))
-        p.drawRoundedRect(box, 10, 10)
+        p.drawRoundedRect(box, 6, 6)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(theme.qcolor(c["surface"]))
-        p.drawRoundedRect(QRectF(box.x() + 10, box.y() + 10, box.width() - 20, 14), 4, 4)
+        p.drawRoundedRect(QRectF(box.x() + 8, box.y() + 8, box.width() - 16, 12), 3, 3)
         p.setBrush(theme.qcolor(c["text"]))
-        p.drawRoundedRect(QRectF(box.x() + 10, box.y() + 32, 44, 5), 2.5, 2.5)
+        p.drawRoundedRect(QRectF(box.x() + 8, box.y() + 27, 40, 4), 2.5, 2.5)
         p.setBrush(theme.qcolor(c["text2"]))
-        p.drawRoundedRect(QRectF(box.x() + 10, box.y() + 42, 30, 5), 2.5, 2.5)
+        p.drawRoundedRect(QRectF(box.x() + 8, box.y() + 36, 27, 4), 2.5, 2.5)
         p.setBrush(theme.qcolor(theme.accent()))
-        p.drawEllipse(QRectF(box.right() - 22, box.y() + 33, 12, 12))
+        p.drawEllipse(QRectF(box.right() - 19, box.y() + 28, 11, 11))
         p.setPen(theme.qcolor(theme.color("text" if self.isChecked() else "text2")))
         f = p.font()
-        f.setPointSizeF(9)
+        f.setPixelSize(11)
         f.setWeight(600 if self.isChecked() else 400)
         p.setFont(f)
-        p.drawText(QRectF(0, 64, self.width(), 24), Qt.AlignmentFlag.AlignCenter, self.toolTip())
+        p.drawText(QRectF(0, 54, self.width(), 22), Qt.AlignmentFlag.AlignCenter, self.toolTip())
 
     def enterEvent(self, e):
         self.update()
@@ -151,14 +154,14 @@ class AppCard(QFrame):
         self.win = win
         self.setObjectName("Card")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 14, 14, 14)
-        lay.setSpacing(16)
+        lay.setContentsMargins(16, 11, 14, 11)
+        lay.setSpacing(14)
 
         self.logo = QLabel()
-        self.logo.setFixedSize(44, 44)
+        self.logo.setFixedSize(40, 40)
         self.logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         dpr = win.devicePixelRatioF()
-        self.logo.setPixmap(theme.tinted(app.logo, 34, dpr))
+        self.logo.setPixmap(theme.tinted(app.logo, 28, dpr))
         lay.addWidget(self.logo, 0, Qt.AlignmentFlag.AlignTop)     # yenilikler açılınca yukarıda kalsın
 
         mid = QVBoxLayout()
@@ -310,7 +313,7 @@ class WgRow(QWidget):
         self.item = item
         self.win = win
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 10, 14, 10)
+        lay.setContentsMargins(16, 9, 14, 9)
         lay.setSpacing(14)
         self.icon = QLabel()
         self.icon.setFixedSize(30, 30)
@@ -379,7 +382,7 @@ class WgRow(QWidget):
         if w.wg_hidden(it):
             w.unhide(it["id"])
             return
-        m = QMenu(self)
+        m = Menu(self)
         if it.get("available"):
             m.addAction(t("wg_skip", v=it["available"]), lambda: w.skip(it["id"], it["available"]))
         m.addAction(t("wg_ignore"), lambda: w.ignore(it["id"]))
@@ -442,12 +445,12 @@ class WgRow(QWidget):
 
 # --- ana pencere -------------------------------------------------------------
 
-class MainWindow(QMainWindow):
+class MainWindow(FramelessWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("tamga")
         self.setWindowIcon(QIcon(asset("logo.ico")))
-        self.setMinimumSize(640, 560)
+        self.setMinimumSize(720, 520)
         self.bus = Bus()
         self.bus.release.connect(self._on_release)
         self.bus.check_done.connect(self._on_check_done)
@@ -466,7 +469,7 @@ class MainWindow(QMainWindow):
         self._cancel = set()
         self._status_msg = ""
         # diğer uygulamalar (winget)
-        self.tab = prefs.get("tab") if prefs.get("tab") in (0, 1, 2) else 0
+        self.tab = prefs.get("tab") if prefs.get("tab") in (0, 1, 2, 3) else 0
         self.wg = [x for x in (prefs.get("wg_upgrades") or []) if isinstance(x, dict) and x.get("id")]
         self.wg_err = ""
         self.wg_jobs, self.wg_failed, self.wg_rows = {}, {}, {}      # wg_failed: kimlik -> (kod, yönetici miydi)
@@ -504,7 +507,7 @@ class MainWindow(QMainWindow):
         if isinstance(geo, list) and len(geo) == 4:
             self.setGeometry(*geo)
         else:
-            self.resize(780, 860)
+            self.resize(820, 820)
 
         self.poll = QTimer(self)
         self.poll.timeout.connect(self._poll)
@@ -559,17 +562,19 @@ class MainWindow(QMainWindow):
         self._icons = {}                     # harf simgeleri temanın renginde
         QApplication.instance().setStyleSheet(theme.stylesheet())
         self._dark_titlebar()
+        old_stack = getattr(self, "stack", None)
         root = QWidget()
         root.setObjectName("Root")
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        top = QWidget()
-        tlay = QVBoxLayout(top)
-        tlay.setContentsMargins(32, 26, 32, 10)
-        tlay.setSpacing(14)
-        outer.addWidget(top)
+        self.titlebar = TitleBar(self)
+        outer.addWidget(self.titlebar)
         self.stack = QStackedWidget()
+        tabs = QHBoxLayout()
+        tabs.setContentsMargins(24, 4, 24, 8)
+        tabs.setSpacing(4)
+        outer.addLayout(tabs)
         outer.addWidget(self.stack, 1)
 
         def page():
@@ -582,23 +587,18 @@ class MainWindow(QMainWindow):
             body = QWidget()
             scroll.setWidget(body)
             pl = QVBoxLayout(body)
-            pl.setContentsMargins(32, 8, 32, 32)
-            pl.setSpacing(10)
+            pl.setContentsMargins(24, 6, 24, 24)
+            pl.setSpacing(6)
+            # kaydırma çubuğu (6 px) çıkınca kartlar üst satırla aynı hizada kalsın
+            scroll.verticalScrollBar().rangeChanged.connect(
+                lambda _a, top: pl.setContentsMargins(24, 6, 18 if top else 24, 24))
             return pl
         lay = page()
 
-        head = QHBoxLayout()
-        head.setSpacing(12)
-        logo = QLabel()
-        logo.setPixmap(theme.tinted(asset("logo.png"), 34, self.devicePixelRatioF()))
-        head.addWidget(logo)
-        title = QLabel("tamga")
-        title.setObjectName("Title")
-        head.addWidget(title)
+        head = self.titlebar.left
         self.lbl_ver = QLabel()
         self.lbl_ver.setObjectName("Status")
-        head.addWidget(self.lbl_ver, 0, Qt.AlignmentFlag.AlignBottom)
-        head.addSpacing(4)
+        head.addWidget(self.lbl_ver)
         self.btn_self = QPushButton()
         self.btn_self.setObjectName("Primary")
         self.btn_self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -609,33 +609,28 @@ class MainWindow(QMainWindow):
         self.btn_self_notes.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_self_notes.clicked.connect(self._self_notes)
         head.addWidget(self.btn_self_notes)
-        head.addStretch(1)
-        hist = QPushButton(t("history"))
-        hist.setObjectName("Link")
-        hist.setCursor(Qt.CursorShape.PointingHandCursor)
+        hist = IconButton("history", t("history"))
         hist.clicked.connect(self.show_history)
-        head.addWidget(hist)
-        self.btn_check = QPushButton()
-        self.btn_check.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_check.clicked.connect(self._check_tab)
-        head.addWidget(self.btn_check)
-        tlay.addLayout(head)
+        self.titlebar.right.addWidget(hist)
 
-        trow = QHBoxLayout()
-        trow.setSpacing(6)
-        tgrp = QButtonGroup(top)
+        tgrp = QButtonGroup(self.stack)
         self.tabs = []
-        for i, key in enumerate(("tab_family", "tab_other", "tab_windows")):
+        for i, key in enumerate(("tab_family", "tab_other", "tab_windows", "tab_settings")):
             b = QPushButton(t(key))
             b.setObjectName("Chip")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _c=False, i=i: self.set_tab(i))
             tgrp.addButton(b)
-            trow.addWidget(b)
+            tabs.addWidget(b)
             self.tabs.append(b)
-        trow.addStretch(1)
-        tlay.addLayout(trow)
+        tabs.addStretch(1)
+        self.btn_check = SpinButton("refresh")
+        keep = self.btn_check.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)      # Ayarlar'da gizlenince satır zıplamasın
+        self.btn_check.setSizePolicy(keep)
+        self.btn_check.clicked.connect(self._check_tab)
+        tabs.addWidget(self.btn_check)
 
         lay.addWidget(self._section(t("apps")))
         self.cards = {}
@@ -647,26 +642,25 @@ class MainWindow(QMainWindow):
         lay.addSpacing(18)
         self.gh.build(lay)
 
-        lay.addSpacing(18)
-        lay.addWidget(self._section(t("shared")))
-        lay.addWidget(self._settings_card())
-        lay.addSpacing(18)
-        lay.addWidget(self._section(t("bg_title")))
-        lay.addWidget(self._bg_card())
         lay.addStretch(1)
         self._build_other(page())
         self.wu.build(page())
+        self._build_settings(page())
         self._refresh_self()
         self.set_tab(self.tab, save=False)
         old = self.centralWidget()
+        keep = old_stack.currentWidget().verticalScrollBar().value() if old_stack else 0
         self.setCentralWidget(root)
         if old:
             old.deleteLater()
+        if keep:                             # tema seçince sayfa başa sarmasın
+            root.layout().activate()
+            QTimer.singleShot(0, lambda: self.stack.currentWidget().verticalScrollBar().setValue(keep))
 
     def _section(self, text):
         lb = QLabel(text)
         lb.setObjectName("Section")
-        lb.setContentsMargins(4, 0, 0, 4)
+        lb.setContentsMargins(2, 4, 0, 4)
         return lb
 
     # -- sekmeler
@@ -684,14 +678,13 @@ class MainWindow(QMainWindow):
             self.check_updates(force=True)
         elif self.tab == 1:
             self.check_other()
-        else:
+        elif self.tab == 2:
             self.wu.check()
 
     def _refresh_check_btn(self):
         try:
-            busy = (self._checking, self._wg_checking, self.wu.checking)[self.tab]
-            self.btn_check.setEnabled(not busy)
-            self.btn_check.setText(t("checking") if busy else t("check"))
+            self.btn_check.setVisible(self.tab < 3)
+            self.btn_check.set_busy((self._checking, self._wg_checking, self.wu.checking, False)[self.tab])
         except (RuntimeError, AttributeError):
             pass
 
@@ -739,7 +732,7 @@ class MainWindow(QMainWindow):
         self.q_card = QFrame()
         self.q_card.setObjectName("Card")
         ql = QVBoxLayout(self.q_card)
-        ql.setContentsMargins(20, 14, 14, 14)
+        ql.setContentsMargins(16, 11, 14, 11)
         ql.setSpacing(6)
         qtop = QHBoxLayout()
         self.q_title = QLabel()
@@ -770,43 +763,21 @@ class MainWindow(QMainWindow):
         self.wg_lay.setContentsMargins(0, 4, 0, 4)
         self.wg_lay.setSpacing(0)
         lay.addWidget(self.wg_card)
-        self.cb_admin = QCheckBox(t("wg_admin_mode"))
-        self.cb_admin.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.cb_admin.setToolTip(t("wg_admin_mode_tip"))
-        self.cb_admin.setChecked(bool(prefs.get("wg_admin", True)))
+        self.cb_admin = Switch(t("wg_admin_mode"), bool(prefs.get("wg_admin", True)))
         self.cb_admin.toggled.connect(lambda on: prefs.set("wg_admin", bool(on)))
-        arow = QHBoxLayout()
-        arow.setContentsMargins(4, 4, 0, 0)
-        arow.addWidget(self.cb_admin)
-        arow.addStretch(1)
-        lay.addLayout(arow)
+        lay.addSpacing(12)
+        lay.addWidget(setting_row(t("wg_admin_mode"), self.cb_admin, t("wg_admin_mode_tip")))
         hint = QLabel(t("wg_hint"))
         hint.setObjectName("Muted")
         hint.setWordWrap(True)
         hint.setContentsMargins(4, 2, 4, 0)
         lay.addWidget(hint)
 
-        lay.addSpacing(18)
-        store = QFrame()
-        store.setObjectName("Card")
-        sl = QHBoxLayout(store)
-        sl.setContentsMargins(20, 14, 14, 14)
-        sl.setSpacing(14)
-        mid = QVBoxLayout()
-        mid.setSpacing(1)
-        nm = QLabel(t("store"))
-        nm.setObjectName("RowName")
-        mid.addWidget(nm)
-        ds = QLabel(t("store_desc"))
-        ds.setObjectName("Muted")
-        ds.setWordWrap(True)
-        mid.addWidget(ds)
-        sl.addLayout(mid, 1)
+        lay.addSpacing(12)
         sb = QPushButton(t("store_open"))
         sb.setCursor(Qt.CursorShape.PointingHandCursor)
         sb.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(W.STORE_UPDATES)))
-        sl.addWidget(sb)
-        lay.addWidget(store)
+        lay.addWidget(setting_row(t("store"), sb, t("store_desc")))
         lay.addStretch(1)
         self._fill_other()
 
@@ -1170,29 +1141,21 @@ class MainWindow(QMainWindow):
             self.wg_summary = ", ".join(s)
         self._fill_other()
 
-    def _settings_card(self):
+    def _build_settings(self, lay):
+        """Ayarlar sekmesi: ailenin ortak görünümü ve arka plan davranışı."""
+        lay.addWidget(self._section(t("shared")))
         card = QFrame()
         card.setObjectName("Card")
-        g = QGridLayout(card)
-        g.setContentsMargins(20, 18, 20, 18)
-        g.setHorizontalSpacing(18)
-        g.setVerticalSpacing(14)
-        g.setColumnStretch(1, 1)
-
-        def label(text):
-            lb = QLabel(text)
-            lb.setObjectName("Muted")
-            lb.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-            lb.setContentsMargins(0, 6, 0, 0)
-            return lb
-
+        tl = QVBoxLayout(card)
+        tl.setContentsMargins(16, 11, 16, 11)
+        tl.setSpacing(6)
+        tl.addLayout(label_col(t("theme"), t("theme_desc")))
+        tl.addSpacing(4)
         cur = theme.current_variant()
         self.theme_group = QButtonGroup(card)
-        tbox = QVBoxLayout()
-        tbox.setSpacing(4)
         for fam in ("dark", "light"):
             row = QHBoxLayout()
-            row.setSpacing(6)
+            row.setSpacing(4)
             for vid, v in VARIANTS.items():
                 if v[2] != fam:
                     continue
@@ -1202,71 +1165,68 @@ class MainWindow(QMainWindow):
                 self.theme_group.addButton(sw)
                 row.addWidget(sw)
             row.addStretch(1)
-            tbox.addLayout(row)
-        g.addWidget(label(t("theme")), 0, 0)
-        g.addLayout(tbox, 0, 1)
+            tl.addLayout(row)
+        lay.addWidget(card)
 
         arow = QHBoxLayout()
-        arow.setSpacing(4)
+        arow.setSpacing(2)
         acc = prefs.get("accent", "gray")
-        grp = QButtonGroup(card)
+        grp = QButtonGroup(self.stack)
         for key in ACCENTS:
             sw = AccentSwatch(key)
             sw.setChecked(key == acc)
             sw.clicked.connect(lambda _c=False, key=key: self.set_shared(accent=key))
             grp.addButton(sw)
             arow.addWidget(sw)
-        arow.addStretch(1)
-        g.addWidget(label(t("accent")), 1, 0)
-        g.addLayout(arow, 1, 1)
+        lay.addWidget(setting_row(t("accent"), arow))
 
-        lrow = QHBoxLayout()
-        lrow.setSpacing(6)
-        lgrp = QButtonGroup(card)
-        for code, text in (("tr", "Türkçe"), ("en", "English")):
+        def chip(text, on):
             b = QPushButton(text)
             b.setObjectName("Chip")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setChecked(prefs.get("language", "tr") == code)
+            b.setChecked(on)
+            return b
+        lrow = QHBoxLayout()
+        lrow.setSpacing(4)
+        lgrp = QButtonGroup(self.stack)
+        for code, text in (("tr", "Türkçe"), ("en", "English")):
+            b = chip(text, prefs.get("language", "tr") == code)
             b.clicked.connect(lambda _c=False, code=code: self.set_shared(language=code))
             lgrp.addButton(b)
             lrow.addWidget(b)
-        lrow.addStretch(1)
-        g.addWidget(label(t("language")), 2, 0)
-        g.addLayout(lrow, 2, 1)
+        lay.addWidget(setting_row(t("language"), lrow))
 
+        card = QFrame()
+        card.setObjectName("Card")
+        sl = QVBoxLayout(card)
+        sl.setContentsMargins(16, 11, 16, 12)
+        sl.setSpacing(8)
+        sl.addLayout(label_col(t("apply_to"), t("apply_desc")))
         srow = QHBoxLayout()
-        srow.setSpacing(6)
+        srow.setSpacing(4)
         sel = set(prefs.get("sync_apps") or [])
         for a in A.APPS:
-            if not a.shares_theme:
-                continue
-            cb = QPushButton(a.name)
-            cb.setObjectName("Chip")
-            cb.setCheckable(True)
-            cb.setCursor(Qt.CursorShape.PointingHandCursor)
-            cb.setChecked(a.id in sel)
-            cb.toggled.connect(lambda on, aid=a.id: self._toggle_sync(aid, on))
-            srow.addWidget(cb)
+            if a.shares_theme:
+                b = chip(a.name, a.id in sel)
+                b.toggled.connect(lambda on, aid=a.id: self._toggle_sync(aid, on))
+                srow.addWidget(b)
         srow.addStretch(1)
-        g.addWidget(label(t("apply_to")), 3, 0)
-        g.addLayout(srow, 3, 1)
-
+        sl.addLayout(srow)
         self.status = QLabel(self._status_msg)
         self.status.setObjectName("Muted")
         self.status.setWordWrap(True)
         self.status.setVisible(bool(self._status_msg))
-        g.addWidget(self.status, 5, 1)
-        return card
+        sl.addWidget(self.status)
+        lay.addWidget(card)
+
+        lay.addSpacing(12)
+        lay.addWidget(self._section(t("bg_title")))
+        self._bg_rows(lay)
+        lay.addStretch(1)
 
     def _dark_titlebar(self):
-        try:
-            import ctypes
-            val = ctypes.c_int(1 if theme.is_dark() else 0)
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(int(self.winId()), 20, ctypes.byref(val), 4)
-        except Exception:
-            pass
+        dwm(self, 20, 1 if theme.is_dark() else 0)
 
     # -- ortak ayarlar
     def set_shared(self, **kw):
@@ -1511,26 +1471,16 @@ class MainWindow(QMainWindow):
         st.setText(st.text() + "  ·  " + text)
 
     # -- arka plan
-    def _bg_card(self):
-        card = QFrame()
-        card.setObjectName("Card")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(20, 16, 20, 16)
-        lay.setSpacing(10)
-
+    def _bg_rows(self, lay):
         def box(key, text, tip, default, on_change=None, checked=None):
-            cb = QCheckBox(t(text))
-            cb.setCursor(Qt.CursorShape.PointingHandCursor)
-            cb.setToolTip(t(tip))
-            cb.setChecked(bool(prefs.get(key, default)) if checked is None else checked)
+            cb = Switch(t(text), bool(prefs.get(key, default)) if checked is None else checked)
 
             def changed(on):
                 prefs.set(key, bool(on))
                 if on_change:
                     on_change(bool(on))
             cb.toggled.connect(changed)
-            lay.addWidget(cb)
-            return cb
+            lay.addWidget(setting_row(t(text), cb, t(tip)))
 
         if BG.can_autostart():
             box("autostart", "bg_autostart", "bg_autostart_tip", True, BG.set_autostart, BG.autostart_enabled())
@@ -1538,7 +1488,6 @@ class MainWindow(QMainWindow):
         box("notify", "bg_notify", "bg_notify_tip", True)
         box("auto_install", "bg_auto", "bg_auto_tip", False)
         box("restore_point", "bg_restore", "bg_restore_tip", True)
-        return card
 
     def _bg_tick(self):
         """Arka planda düzenli denetim: tamga uygulamaları saatte bir, diğerleri 3 saatte bir, Windows 6 saatte bir."""
@@ -1632,5 +1581,5 @@ class MainWindow(QMainWindow):
         QApplication.instance().quit()
 
     def sizeHint(self):
-        return QSize(780, 860)
+        return QSize(820, 820)
 

@@ -70,6 +70,20 @@ check("ortak anahtarlar + diğerleri korunur", d["theme"] == "cream" and d["ligh
 check("ikinci kez: değişiklik yok", shared.apply_to(A.BY_ID["kamug"]) == "same")
 check("tercih klasörü yoksa yazılmaz", shared.apply_to(A.BY_ID["erk"]) == "missing"
       and not os.path.exists(os.path.join(TMP, "erk")))
+mica = {"theme": "mica_light", "dark_variant": "mica", "light_variant": "mica_light", "accent": "gray", "language": "tr"}
+check("Mica: tanıyana aynen, tanımayana en yakını", shared._mapped(A.BY_ID["kamug"], mica)["theme"] == "mica_light"
+      and shared._mapped(A.BY_ID["erk"], mica)["theme"] == "light_gray"
+      and shared._mapped(A.BY_ID["bediz"], mica)["betaMonitorTheme"] == "light_gray")
+keep = dict(prefs.data)
+json.dump(dict(d, theme="mica", accent="gray"), open(kp, "w", encoding="utf-8"))
+prefs.set("mica_seen", False)
+shared.seed()
+first = prefs.get("theme")
+prefs.set("theme", "cream")
+shared.seed()
+check("eski kurulum bir kez kamug'un temasını alır", first == "mica" and prefs.get("theme") == "cream")
+prefs.update(dict(keep, mica_seen=True))
+json.dump(d, open(kp, "w", encoding="utf-8"))
 bp = os.path.join(TMP, "roaming", "bediz", "settings.json")
 os.makedirs(os.path.dirname(bp))
 with open(bp, "w", encoding="utf-8") as f:
@@ -144,7 +158,7 @@ check("sürüm notu: GitHub'ın kendi satırları atılır",
 
 src = open(os.path.join(ROOT, "sync", "tamga_sync.py"), encoding="utf-8").read()
 desk = os.path.dirname(ROOT)
-for rel in (r"kamug\kamug", r"erk\erk", r"yazıt\yazit", r"mergen\mergen", r"temirkapig\temirkapig"):
+for rel in (r"kamug\kamug", r"erk\erk", r"yazıt\yazit", r"mergen\mergen", r"pusat\pusat"):
     p = os.path.join(desk, rel, "tamga_sync.py")
     if os.path.isfile(p):
         check(f"tamga_sync eş: {rel}", open(p, encoding="utf-8").read() == src)
@@ -184,7 +198,7 @@ check("sürücü yeni mi", GPU.newer("621.47", "621.24") and not GPU.newer("621.
 
 if "--no-gui" not in sys.argv:
     print("arayüz")
-    from PyQt6.QtCore import Qt
+    from PyQt6.QtCore import QPoint, Qt
     import threading
     from PyQt6.QtWidgets import QApplication, QCheckBox, QLabel
     app = QApplication(sys.argv)
@@ -195,7 +209,7 @@ if "--no-gui" not in sys.argv:
         "yazit": {"version": "3.0", "page": "p", "asset_url": "u", "asset_name": "yazit-setup-3.0.exe"},
         "bediz": {"error": "net"},
         "mergen": {"version": "0.2", "page": "p", "asset_url": "u", "asset_name": "mergen-setup-0.2.exe"},
-        "temirkapig": {"version": "0.1", "page": "p", "asset_url": "u", "asset_name": "temirkapig-setup-0.1.exe"},
+        "pusat": {"version": "0.1", "page": "p", "asset_url": "u", "asset_name": "pusat-setup-0.1.exe"},
     }
     obs_rel = {"version": "31.0", "page": "p", "asset_url": "u", "asset_name": "OBS-Studio-31.0-Windows-x64-Installer.exe"}
     github.latest = lambda repo, msi=False: dict(obs_rel if repo == "obsproject/obs-studio"
@@ -293,6 +307,7 @@ if "--no-gui" not in sys.argv:
           and not A.is_newer("1.1", "1.1.0"))
     check("yazıt: kur düğmesi", c["yazit"].btn_act.isVisible() and c["yazit"].btn_act.text() == "Kur"
           and not c["yazit"].btn_open.isVisible())
+    check("arşivlenen temir kapıg görünmez", "temirkapig" not in c and "temirkapig" not in A.BY_ID)
     check("erk: yayın yok", "yayın yok" in c["erk"].status.text() and not c["erk"].btn_act.isVisible())
     check("sürüm bilgisi önbelleğe yazılır", prefs.get("releases", {}).get("kamug", {}).get("version") == "9.1")
 
@@ -465,7 +480,28 @@ if "--no-gui" not in sys.argv:
     hd.deleteLater()
     w.set_tab(0)
 
+    # Ayarlar sekmesi, başlık çubuğu
+    w.resize(820, 560)
+    w.set_tab(3)
+    pump(lambda: False)
+    bar = w.stack.currentWidget().verticalScrollBar()
+    bar.setValue(90)
+    check("Ayarlar sekmesi: denetle düğmesi yok", prefs.get("tab") == 3 and w.btn_check.isHidden()
+          and bar.value() == 90)
+    from tamga.glass import Menu
+    m = Menu(w)
+    m.addAction("x")
+    m.popup(w.mapToGlobal(QPoint(200, 200)))
+    check("cam menü çizilir", m._glass is not None and not m.grab().isNull())
+    m.close()
     prefs.set("sync_apps", ["kamug"])
+    w.set_shared(theme="mica")
+    pump(lambda: w.stack.currentWidget().verticalScrollBar().value() != 90, 2)
+    check("tema seçince sayfa yerinde kalır", w.stack.currentWidget().verticalScrollBar().value() == 90)
+    check("başlık çubuğu: boş yer sürükler, düğme sürüklemez",
+          w.titlebar.is_drag_area(w.titlebar.btn_min.geometry().center() - QPoint(110, 0))
+          and not w.titlebar.is_drag_area(w.titlebar.btn_close.geometry().center()))
+    w.set_tab(0)
     w.set_shared(theme="midnight")
     d = json.load(open(kp, encoding="utf-8"))
     check("arayüzden tema: kamug'a yazıldı", d["theme"] == "midnight" and d["dark_variant"] == "midnight")

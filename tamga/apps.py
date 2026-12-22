@@ -27,6 +27,7 @@ class App:
     key_map: dict = field(default_factory=dict)   # ortak anahtar -> uygulamadaki ad (boşsa aynı adlar)
     live: bool = True      # açıkken dosyadaki değişikliği kendisi uygular (tamga_sync); değilse kapalıyken yazılır
     indent: int = 1
+    mica: bool = False     # "mica" / "mica_light" çeşitlerini tanıyor mu (tanımıyorsa palette.NO_MICA)
 
     @property
     def logo(self):
@@ -37,13 +38,13 @@ class App:
 APPS = [
     App("kamug", "kamug", ("Medya oynatıcı", "Media player"), "yigitozsoy/kamug_oynatici",
         "{6F1C2B8E-4A7D-4E2B-9C61-0A9D3E5B7C21}", "kamug", "kamug.exe",
-        [os.path.join(LOCAL, "kamug", "preferences.json"), os.path.join(LOCAL, "gamma", "preferences.json")]),
+        [os.path.join(LOCAL, "kamug", "preferences.json"), os.path.join(LOCAL, "gamma", "preferences.json")], mica=True),
     App("erk", "erk", ("Planlayıcı", "Planner"), "yigitozsoy/erk_planlayici",
         "{F860D8FB-6391-4191-A455-E7B16CC98124}", "erk", "erk.exe",
         [os.path.join(LOCAL, "erk", "preferences.json")]),
     App("yazit", "yazıt", ("Not, ekran kaydı, çizim", "Notes, screen recording, drawing"), "yigitozsoy/yazit_tahta",
         "{274E63FA-2C5A-402B-BC02-3F663C51EDA8}", "yazit", "yazit.exe",
-        [os.path.join(LOCAL, "yazit", "preferences.json")]),
+        [os.path.join(LOCAL, "yazit", "preferences.json")], mica=True),
     App("bediz", "bediz", ("Bambu Lab yazıcı takibi", "Bambu Lab printer monitor"), "yigitozsoy/bediz_takip",
         "{40AB2714-4329-4530-81BD-5ECDC7D268D0}", "bediz", "bediz.exe",
         [os.path.join(ROAMING, "bediz", "settings.json")],
@@ -51,10 +52,10 @@ APPS = [
         key_map={"theme": "betaMonitorTheme", "accent": "betaMonitorAccent"}, live=False, indent=2),
     App("mergen", "mergen", ("Sistem bilgisi ve görev yöneticisi", "System info and task manager"),
         "yigitozsoy/mergen_sistem", "{98384CE8-F966-4B98-BEB8-3AFB0064834E}", "mergen", "mergen.exe",
-        [os.path.join(LOCAL, "mergen", "preferences.json")]),
-    App("temirkapig", "temir kapıg", ("Makine mühendisliği hesapları", "Mechanical engineering calculations"),
-        "yigitozsoy/temirkapig", "{EA819D24-4297-4D6D-989A-E1E762DD083A}", "temirkapig", "temirkapig.exe",
-        [os.path.join(LOCAL, "temirkapig", "preferences.json")]),
+        [os.path.join(LOCAL, "mergen", "preferences.json")], mica=True),
+    App("pusat", "pusat", ("Şifre yöneticisi", "Password manager"),
+        "yigitozsoy/pusat_sifre", "{C4B7E291-8A3F-4D56-91E2-7F3A0D6B4C85}", "pusat", "pusat.exe",
+        [os.path.join(LOCAL, "pusat", "preferences.json")]),
 ]
 BY_ID = {a.id: a for a in APPS}
 

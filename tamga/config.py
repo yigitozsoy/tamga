@@ -24,11 +24,11 @@ def asset(*parts):
 DEFAULTS = {
     # Ortak ayarlar: ilk açılışta ailenin mevcut tercihlerinden doldurulur (shared.seed)
     "language": "tr",
-    "theme": "amoled",
-    "dark_variant": "amoled",
-    "light_variant": "white",
+    "theme": "mica",
+    "dark_variant": "mica",
+    "light_variant": "mica_light",
     "accent": "gray",
-    "sync_apps": ["kamug", "erk", "yazit", "bediz", "mergen", "temirkapig"],
+    "sync_apps": ["kamug", "erk", "yazit", "bediz", "mergen"],
     "seeded": False,
     "releases": {},          # uygulama -> son GitHub sürüm bilgisi (önbellek)
     "releases_checked": 0,

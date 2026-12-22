@@ -5,7 +5,7 @@ import time
 
 from PyQt6.QtCore import QObject, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox,
+from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
                              QProgressBar, QPushButton, QVBoxLayout)
 
 from . import ghapps as G
@@ -13,6 +13,7 @@ from . import github
 from . import history as H
 from . import winget as W
 from .config import DOWNLOAD_DIR, prefs
+from .glass import Menu
 from .i18n import t
 
 
@@ -27,10 +28,10 @@ class GhCard(QFrame):
         job = sec.jobs.get(repo)
         self.setObjectName("Card")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 14, 14, 14)
-        lay.setSpacing(16)
+        lay.setContentsMargins(16, 11, 14, 11)
+        lay.setSpacing(14)
         ic = QLabel()
-        ic.setFixedSize(44, 44)
+        ic.setFixedSize(40, 40)
         ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ic.setPixmap(sec.win.pkg_icon({"icon": (inst or {}).get("icon", ""), "name": item.get("name") or repo}))
         lay.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
@@ -113,7 +114,7 @@ class GhCard(QFrame):
     def _menu(self, btn):
         repo = self.item["repo"]
         rel = self.sec.rel.get(repo) or {}
-        m = QMenu(self)
+        m = Menu(self)
         m.addAction(t("releases_page"), lambda: QDesktopServices.openUrl(
             QUrl(rel.get("page") or f"https://github.com/{repo}/releases")))
         m.addAction(t("gh_remove"), lambda: self.sec.remove(repo))
@@ -156,7 +157,7 @@ class GhSection(QObject):
         hrow.addWidget(b, 0, Qt.AlignmentFlag.AlignBottom)
         lay.addLayout(hrow)
         self.box = QVBoxLayout()
-        self.box.setSpacing(10)
+        self.box.setSpacing(6)
         lay.addLayout(self.box)
         self.hint = QLabel(t("gh_hint"))
         self.hint.setObjectName("Muted")

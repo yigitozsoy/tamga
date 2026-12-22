@@ -4,7 +4,7 @@
 
 # tamga — Claude için proje notları
 
-**tamga**: Yiğit Özsoy'un Windows uygulama ailesinin (erk, bediz, kamug, yazıt, mergen, temir kapıg) başlatıcısı. PyQt6, yalnızca Windows 10/11 64-bit.
+**tamga**: Yiğit Özsoy'un Windows uygulama ailesinin (erk, bediz, kamug, yazıt, mergen, pusat) başlatıcısı. PyQt6, yalnızca Windows 10/11 64-bit.
 Kullanıcıyla çalışma tarzı (Türkçe, sade varsayılanlar, gri vurgu, mor yok, eski adlar gamma/alpha/beta/delta hiçbir yerde
 görünmesin, derleme/commit/push yalnızca istenince) kamug'un CLAUDE.md'siyle aynı: `..\kamug\CLAUDE.md` bölüm 2.
 
@@ -28,13 +28,21 @@ tamga/gh_tab.py       aile sekmesindeki GitHub bölümü (GhSection / GhCard): d
 tamga/background.py   simge (QSystemTrayIcon), Windows açılışı (HKCU Run "tamga" = exe --tray, yalnızca kurulu exe),
                       bildirimler bir kez (tercih notified: "kaynak:kimlik:sürüm")
 tamga/history.py      güncelleme geçmişi (DATA_DIR/history.json, en yeni üstte, 500); history_dialog.py penceresi
+tamga/frame.py        çerçevesiz pencere (kamug gibi: WM_NCCALCSIZE / WM_NCHITTEST, Snap ve animasyon Windows'ta)
+tamga/widgets.py      TitleBar (48 px), IconButton, SpinButton (denetle), Switch (anahtar), setting_row (ayar kartı)
+tamga/glass.py        liquid glass (erk/glass.py yöntemi): yalnızca açılır menüler (Menu); üst çubukta cam denendi, kullanıcı beğenmedi
+tamga/icons.py        SVG simgeler, resim eklentisiyle çizilir (PyQt6.QtSvg pakette yok)
 tamga/shared.py       ortak anahtarları uygulamaların tercih dosyasına yazar
-tamga/palette.py      yazıt/erk/kamug ile birebir aynı tema çeşitleri ve vurgular (yazıt theme.py'den kopya)
-sync/tamga_sync.py    kamug/erk/yazıt/mergen/temirkapig içindeki tamga_sync.py'nin ana kopyası (smoke test eşliği denetler)
+tamga/palette.py      kamug ile aynı tema çeşitleri (varsayılan Mica koyu) ve vurgular; NO_MICA: tanımayana yazılacak karşılık
+sync/tamga_sync.py    kamug/erk/yazıt/mergen/pusat içindeki tamga_sync.py'nin ana kopyası (smoke test eşliği denetler)
 packaging/            build.ps1, tamga.spec, installer.iss (AppId {FB53E9DE-E7AE-4660-8910-541D2D3F23BF}), make_meta.py, make_logo.py
 ```
 
 ## Bilinen tuzaklar
+- temir kapıg arşivlendi (2026-12-22): tamga'da görünmez, geri eklenmesin. Kaydı ve logosu git geçmişinde.
+- Görünüm kamug'un Windows 11 (Fluent) stilidir. Sekmeler: 0 tamga, 1 diğer, 2 Windows, 3 Ayarlar (ortak ayarlar + arka plan).
+- Mica'yı yalnızca `App.mica=True` olan uygulamalara yaz (kamug, yazıt, mergen); diğerlerinin eski sürümü tanımadığı
+  temayı AMOLED siyah sayar. Uygulamanın Mica'lı sürümü yayımlanınca bayrağını aç.
 - Ortak anahtarlar: `theme` (çeşit kimliği), `dark_variant`, `light_variant`, `accent` (ad ya da #hex), `language`.
   Uygulamalar tercihleri bellekte tutar ve her `set`'te tüm dosyayı yazar; bu yüzden açık uygulama dosyayı
   `tamga_sync` (klasör izleyici, 200 ms) ile yeniden okur, yoksa tamga'nın yazdığını ezerdi. Dil yeniden başlatınca.

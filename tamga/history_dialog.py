@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, 
                              QWidget)
 
 from . import history as H
+from . import theme
+from .frame import dwm
 from .i18n import t
 
 
@@ -49,6 +51,7 @@ class HistoryDialog(QDialog):
         self.lst.setSpacing(0)
         lay.addWidget(scroll, 1)
         self.fill()
+        dwm(self, 20, 1 if theme.is_dark() else 0)
 
     def fill(self):
         while self.lst.count():
@@ -75,7 +78,7 @@ class HistoryDialog(QDialog):
                 cl.addWidget(d)
             row = QWidget()
             rl = QVBoxLayout(row)
-            rl.setContentsMargins(18, 9, 18, 9)
+            rl.setContentsMargins(16, 9, 16, 9)
             rl.setSpacing(1)
             name = QLabel(it.get("name") or "?")
             name.setObjectName("RowName")

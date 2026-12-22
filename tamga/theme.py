@@ -90,46 +90,69 @@ def _check_svg(col):
 
 
 def stylesheet():
-    c = pal()
-    acc = accent()
+    """kamug'un Windows 11 (Fluent) görünümü: 4 px düğmeler, ince çizgili kartlar, çizgisiz tek parça zemin."""
+    c, acc, dark = pal(), accent(), is_dark()
     tick = _check_svg("#111111" if _light(acc) else "#ffffff")
+    stroke = "rgba(255,255,255,0.06)" if dark else "rgba(0,0,0,0.06)"
+    ctrl = "rgba(255,255,255,0.055)" if dark else "rgba(255,255,255,0.72)"
+    ctrl_hover = "rgba(255,255,255,0.095)" if dark else "rgba(0,0,0,0.035)"
+    ctrl_border = "rgba(255,255,255,0.08)" if dark else "rgba(0,0,0,0.08)"
     return f"""
-* {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt; color: {c['text']}; }}
-QMainWindow, #Root {{ background: {c['bg']}; }}
-QToolTip {{ background: rgba(97,97,97,0.92); color: #ffffff; border: none; padding: 5px 8px; border-radius: 4px; }}
+* {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 13px; color: {c['text']}; outline: none; }}
+QMainWindow, QDialog, #Root {{ background: {c['bg']}; }}
+QToolTip {{ background: rgba(97,97,97,0.92); color: #ffffff; border: none; padding: 5px 8px; border-radius: 4px;
+            font-size: 12px; }}
 QScrollArea, #Scroll > QWidget > QWidget {{ background: transparent; border: none; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: {c['scroll']}; border-radius: 3px; min-height: 30px; }}
+QScrollBar:vertical {{ background: transparent; width: 6px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {c['scroll']}; border-radius: 2px; min-height: 30px; margin: 1px; }}
+QScrollBar::handle:vertical:hover {{ background: {c['text3']}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
-#Title {{ font-size: 17pt; font-weight: 600; }}
-#Sub, #Muted {{ color: {c['text2']}; }}
-#Section {{ font-size: 12pt; font-weight: 600; }}
-#Card {{ background: {c['card']}; border: 1px solid {c['divider']}; border-radius: 12px; }}
-#AppName {{ font-size: 12pt; font-weight: 600; }}
-#RowName {{ font-size: 10.5pt; font-weight: 600; }}
+#Wordmark {{ font-size: 13px; font-weight: 600; }}
+#Muted, #Status, #Notes {{ color: {c['text2']}; font-size: 12px; }}
+#Section {{ font-size: 20px; font-weight: 600; }}
+#Card {{ background: {c['card']}; border: 1px solid {stroke}; border-radius: 6px; }}
+#AppName {{ font-size: 14px; font-weight: 600; }}
+#RowName, #RowTitle {{ font-size: 13px; font-weight: 500; }}
 #Divider {{ background: {c['divider']}; border: none; max-height: 1px; min-height: 1px; }}
-#Status {{ color: {c['text2']}; }}
 #Status[state="new"] {{ color: {c['text']}; font-weight: 600; }}
 #Status[state="err"] {{ color: {c['text3']}; }}
-QPushButton {{ background: {c['surface']}; border: none; border-radius: 17px; padding: 0 16px;
-              min-height: 34px; font-weight: 600; }}
-QPushButton:hover {{ background: {c['surface_hover']}; }}
+#Notes {{ padding-top: 6px; }}
+QPushButton {{ background: {ctrl}; border: 1px solid {ctrl_border}; border-radius: 4px; padding: 0 12px;
+              min-height: 30px; font-size: 12px; font-weight: 400; }}
+QPushButton:hover {{ background: {ctrl_hover}; }}
+QPushButton:pressed {{ background: {c['pressed']}; }}
+QPushButton:focus {{ border-color: {c['text3']}; }}
 QPushButton:disabled {{ color: {c['text3']}; }}
-QPushButton#Primary {{ background: {c['button_bg']}; color: {c['button_fg']}; }}
-QPushButton#Primary:hover {{ background: {'#d9d9d9' if is_dark() else '#272727'}; }}
-QPushButton#Link {{ background: transparent; color: {c['text2']}; padding: 0 8px; font-weight: 400; }}
-QPushButton#Link:hover {{ color: {c['text']}; }}
-QPushButton#Chip {{ border-radius: 8px; min-height: 32px; padding: 0 14px; font-weight: 500; }}
-QPushButton#Chip:checked {{ background: {c['chip_active_bg']}; color: {c['chip_active_fg']}; }}
+QPushButton#Primary {{ background: {c['button_bg']}; color: {c['button_fg']}; border-color: transparent;
+                      padding: 0 14px; font-weight: 600; }}
+QPushButton#Primary:hover {{ background: {'#d9d9d9' if dark else '#272727'}; }}
+QPushButton#Primary:focus {{ border-color: {acc}; }}
+QPushButton#Primary:disabled {{ background: {ctrl}; color: {c['text3']}; }}
+QPushButton#Link {{ background: transparent; border-color: transparent; color: {c['text2']}; padding: 0 10px; }}
+QPushButton#Link:hover {{ background: {c['hover']}; color: {c['text']}; }}
+QPushButton#Link:focus {{ border-color: {c['text3']}; }}
+QPushButton#Chip {{ min-height: 26px; padding: 0 11px; font-weight: 500; }}
+QPushButton#Chip:checked {{ background: {c['selected']}; border-color: {c['text3']}; }}
+QToolButton#IconBtn {{ background: transparent; border: 1px solid transparent; border-radius: 4px; }}
+QToolButton#IconBtn:hover {{ background: {c['hover']}; }}
+QToolButton#IconBtn:pressed {{ background: {c['pressed']}; }}
+QToolButton#IconBtn:focus {{ border-color: {c['text3']}; }}
+QToolButton#WinBtn, QToolButton#WinClose {{ background: transparent; border: none; border-radius: 0; }}
+QToolButton#WinBtn:hover {{ background: {c['hover']}; }}
+QToolButton#WinClose:hover {{ background: #e81123; }}
+QLineEdit {{ background: {ctrl}; border: 1px solid {ctrl_border}; border-bottom: 1px solid {c['text3']};
+            border-radius: 4px; padding: 5px 9px; }}
+QLineEdit:focus {{ background: {c['input_bg']}; border-bottom: 2px solid {acc}; }}
 QCheckBox {{ spacing: 8px; }}
-QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 4px; border: 2px solid {c['text3']}; }}
+QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px; border: 1px solid {c['text3']}; }}
 QCheckBox::indicator:checked {{ background: {acc}; border-color: {acc}; image: url("{tick}"); }}
-#Badge {{ background: {acc}; color: {'#000000' if _light(acc) else '#ffffff'}; border-radius: 8px;
-          padding: 1px 8px; font-size: 8.5pt; font-weight: 600; }}
-#Notes {{ color: {c['text2']}; padding-top: 6px; }}
-QMenu {{ background: {c['card']}; border: 1px solid {c['divider']}; border-radius: 8px; padding: 4px; }}
-QMenu::item {{ padding: 7px 16px; border-radius: 6px; }}
-QMenu::item:selected {{ background: {c['surface_hover']}; }}
-QProgressBar {{ background: {c['surface']}; border: none; border-radius: 2px; max-height: 4px; }}
+#Badge {{ background: {c['selected']}; color: {c['text']}; border-radius: 4px; padding: 1px 7px; font-size: 11px;
+          font-weight: 600; }}
+QMenu {{ background: {c['card']}; border: 1px solid {stroke}; border-radius: 8px; padding: 4px 0; }}
+QMenu#GlassMenu {{ background: transparent; border: none; padding: 5px 1px; }}
+QMenu::item {{ padding: 7px 26px 7px 12px; margin: 0 4px; border-radius: 4px; font-size: 12px; }}
+QMenu::item:selected {{ background: {c['selected']}; }}
+QMenu::separator {{ height: 1px; background: {c['divider']}; margin: 4px 0; }}
+QProgressBar {{ background: {c['surface_hover']}; border: none; border-radius: 2px; max-height: 4px; }}
 QProgressBar::chunk {{ background: {acc}; border-radius: 2px; }}
 """
